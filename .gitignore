@@ -1,0 +1,11 @@
+target/
+.idea/
+*.iml
+.vscode/
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
+/docs/backend-loop.md
+**/src/test/

@@ -1,0 +1,12 @@
+.git
+.idea
+.vscode
+**/.DS_Store
+**/.env
+**/.env.*
+**/node_modules
+**/dist
+**/target
+**/*.log
+docs/backend-loop.md
+**/src/test

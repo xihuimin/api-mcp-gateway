@@ -1,0 +1,71 @@
+# API MCP Gateway
+
+**English** · [简体中文](README.zh-CN.md)
+
+An OpenAPI-to-MCP gateway built with Java 17 and Spring Boot, with a Vue management console.
+
+## Features
+
+- Import OpenAPI 3.0 or 3.1 in JSON or YAML from a file or URL. Publish supported operations as MCP tools, including operations with scalar array query parameters.
+- Use MCP Streamable HTTP to discover tools and call downstream APIs.
+- Manage gateways, imported sources, tool availability, and gateway-scoped API keys in the console. Redis stores MCP sessions and enforces hourly quotas per key.
+- Inspect the original OpenAPI operation and MCP input schema for each tool. Configure a model to use the console’s AI tool debugger.
+- Configure downstream timeouts and retries. The gateway also supports circuit breaking and records calls in MySQL.
+
+## Quick start
+
+### Run locally
+
+Use JDK 17 and Maven. Start a local MySQL 8.4 instance and Redis 7. Create an empty `mcp_gateway` database and initialize it with the [schema script](docker/migrations/V001__gateway_publication_and_access.sql).
+
+From the repository root, replace the example credentials with your MySQL account and the credentials you want for the initial admin account. Redis defaults to `localhost:6379`. Set `REDIS_HOST`, `REDIS_PORT`, or `REDIS_PASSWORD` as needed.
+
+```sh
+export DB_URL='jdbc:mysql://localhost:3306/mcp_gateway?serverTimezone=UTC'
+export DB_USERNAME='your-mysql-user'
+export DB_PASSWORD='your-mysql-password'
+export GATEWAY_BOOTSTRAP_USERNAME='your-admin-user'
+export GATEWAY_BOOTSTRAP_PASSWORD='your-admin-password'
+
+mvn -DskipTests package && java -jar gateway-bootstrap/target/api-mcp-gateway.jar
+```
+
+In a second terminal at the repository root, use Node.js 22.12 or newer to start the console.
+
+```sh
+cd gateway-web
+npm ci && npm run dev
+```
+
+Open the URL printed by Vite, which defaults to `http://127.0.0.1:5173`.
+
+### Run with Docker Compose
+
+Use Docker with the `docker compose` command available.
+
+1. For the first run, copy `.env.example` to `.env` in the repository root. Set `MYSQL_ROOT_PASSWORD`, `DB_PASSWORD`, `GATEWAY_BOOTSTRAP_USERNAME`, and `GATEWAY_BOOTSTRAP_PASSWORD`.
+2. Run this command from the repository root.
+
+   ```sh
+   docker compose up --build -d
+   ```
+
+   Compose starts the console, gateway, MySQL, and Redis. MySQL initializes the database on the first start with a new data volume. Once the services are running, open the console at `http://127.0.0.1:5173`.
+
+### Try an MCP tool
+
+Both options use `http://127.0.0.1:8080` as the default gateway API address.
+
+1. Open the console and sign in with the admin credentials you configured.
+2. Create a gateway and leave it enabled. In the import dialog, enter a source identifier such as `petstore` and upload the Petstore example [`petstore-openapi.yaml`](examples/petstore-openapi.yaml). The example includes read and write operations. Issue an API key scoped to that gateway.
+3. Connect an MCP Streamable HTTP client to `http://127.0.0.1:8080/mcp/<gateway-id>` using the key as a Bearer token. List the tools and run `findPetsByStatus` with `{"status":"sold"}`. The result depends on the public Petstore service.
+
+For console development and deployment, see the [frontend guide](gateway-web/README.md).
+
+## Scope
+
+An API key can access all available tools in its authorized gateways. Import publishes every supported operation in the document. To limit exposure, import a document containing only the intended operations or disable individual tools in the console. Keep the local Compose deployment bound to loopback, and restrict which services it can reach before deploying it for other users.
+
+## License
+
+[Apache License 2.0](LICENSE).

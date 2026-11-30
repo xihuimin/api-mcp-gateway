@@ -1,0 +1,71 @@
+# API MCP Gateway
+
+[English](README.md) · **简体中文**
+
+基于 Java 17 和 Spring Boot 的 OpenAPI 转 MCP 网关，附带 Vue 管理台。
+
+## 功能
+
+- 支持通过文件或 URL 导入 JSON 或 YAML 格式的 OpenAPI 3.0 和 3.1，将受支持的操作发布为 MCP 工具，包括带标量数组查询参数的操作。
+- 使用 MCP Streamable HTTP 发现工具并调用下游 API。
+- 在管理台配置网关、管理导入来源、启停工具，并为 API Key 设置网关授权。Redis 保存 MCP 会话，并按 Key 执行小时配额。
+- 在工具详情中查看 OpenAPI 原始操作和 MCP 输入 Schema。配置模型后可使用管理台的 AI 工具调试。
+- 支持下游超时、重试与熔断，并把调用日志记录到 MySQL。
+
+## 快速开始
+
+### 本机启动
+
+安装 JDK 17 和 Maven。启动本机的 MySQL 8.4 和 Redis 7。创建空的 `mcp_gateway` 数据库，再执行 [数据库初始化脚本](docker/migrations/V001__gateway_publication_and_access.sql)。
+
+在仓库根目录，将下面的示例凭据替换为实际的 MySQL 账号和要初始化的管理员凭据，再运行命令。Redis 默认连接 `localhost:6379`，可按需设置 `REDIS_HOST`、`REDIS_PORT` 或 `REDIS_PASSWORD`。
+
+```sh
+export DB_URL='jdbc:mysql://localhost:3306/mcp_gateway?serverTimezone=UTC'
+export DB_USERNAME='your-mysql-user'
+export DB_PASSWORD='your-mysql-password'
+export GATEWAY_BOOTSTRAP_USERNAME='your-admin-user'
+export GATEWAY_BOOTSTRAP_PASSWORD='your-admin-password'
+
+mvn -DskipTests package && java -jar gateway-bootstrap/target/api-mcp-gateway.jar
+```
+
+在仓库根目录另开终端，使用 Node.js 22.12 或更高版本启动管理台。
+
+```sh
+cd gateway-web
+npm ci && npm run dev
+```
+
+打开 Vite 显示的地址，默认为 `http://127.0.0.1:5173`。
+
+### Docker Compose 启动
+
+需要可运行 `docker compose` 命令的 Docker 环境。
+
+1. 首次启动时，在仓库根目录将 `.env.example` 复制为 `.env`，设置 `MYSQL_ROOT_PASSWORD`、`DB_PASSWORD`、`GATEWAY_BOOTSTRAP_USERNAME` 和 `GATEWAY_BOOTSTRAP_PASSWORD`。
+2. 在仓库根目录运行以下命令。
+
+   ```sh
+   docker compose up --build -d
+   ```
+
+   Compose 会启动管理台、网关、MySQL 和 Redis。MySQL 在使用新数据卷首次启动时初始化数据库。服务启动后，打开管理台 `http://127.0.0.1:5173`。
+
+### 验证 MCP 调用
+
+两种方式的网关 API 默认都使用 `http://127.0.0.1:8080`。
+
+1. 打开管理台，使用已配置的管理员凭据登录。
+2. 创建并启用网关。在导入窗口填写来源标识，例如 `petstore`，再上传 Petstore 示例 [`petstore-openapi.yaml`](examples/petstore-openapi.yaml)。该示例包含读写操作。创建只授权给该网关的 API Key。
+3. 用支持 Streamable HTTP 的 MCP 客户端连接 `http://127.0.0.1:8080/mcp/<gateway-id>`，以 Bearer 方式传入 Key。列出工具后，传入 `{"status":"sold"}` 调用 `findPetsByStatus`。结果取决于公开 Petstore 服务。
+
+管理台的开发和部署见 [前端指南](gateway-web/README.zh-CN.md)。
+
+## 使用范围
+
+API Key 可访问获授权网关中的所有可用工具。导入会发布规范中所有受支持的操作。如需缩小开放范围，可导入仅包含所需操作的规范，或在管理台逐个停用工具。Compose 本地环境绑定回环地址，对其他用户部署前请限制网关可访问的下游服务。
+
+## 许可证
+
+[Apache License 2.0](LICENSE)。

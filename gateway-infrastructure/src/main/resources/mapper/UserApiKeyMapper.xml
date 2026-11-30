@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.pear.ai.gateway.infrastructure.persistence.mapper.UserApiKeyMapper">
+    <select id="authorize" resultType="cn.pear.ai.gateway.infrastructure.persistence.projection.GrantRow">
+        SELECT k.user_id, k.id AS key_id, g.gateway_name, g.gateway_desc, g.server_version, k.rate_limit_per_hour
+        FROM mcp_user_api_key k
+        JOIN mcp_user u ON u.id = k.user_id AND u.status = 1
+        LEFT JOIN mcp_user_api_key_gateway s ON s.api_key_id = k.id AND s.gateway_id = #{gateway}
+        LEFT JOIN mcp_gateway g ON g.gateway_id = s.gateway_id AND g.user_id = k.user_id AND g.status = 1
+        WHERE k.key_hash = #{digest} AND k.status = 1
+          AND (k.expire_time IS NULL OR k.expire_time &gt; #{now})
+    </select>
+
+    <insert id="insertKey" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO mcp_user_api_key (user_id, key_name, key_hash, key_prefix, expire_time, rate_limit_per_hour)
+        VALUES (#{userId}, #{keyName}, #{keyHash}, #{keyPrefix}, #{expireTime}, #{rateLimitPerHour,jdbcType=BIGINT})
+    </insert>
+
+    <select id="ownKey" resultType="boolean">
+        SELECT COUNT(*) FROM mcp_user_api_key WHERE id = #{keyId} AND user_id = #{userId}
+    </select>
+
+    <select id="ownedKeyId" resultType="long">
+        SELECT id FROM mcp_user_api_key WHERE id = #{keyId} AND user_id = #{userId} FOR UPDATE
+    </select>
+
+    <update id="revoke">UPDATE mcp_user_api_key SET status = 0 WHERE user_id = #{userId} AND id = #{keyId}</update>
+
+    <update id="setRateLimit">
+        UPDATE mcp_user_api_key SET rate_limit_per_hour = #{rateLimitPerHour,jdbcType=BIGINT}
+        WHERE user_id = #{userId} AND id = #{keyId}
+    </update>
+
+    <select id="keys" resultType="cn.pear.ai.gateway.infrastructure.persistence.po.UserApiKeyPO">
+        SELECT id, key_name, key_prefix, expire_time, status, rate_limit_per_hour
+        FROM mcp_user_api_key WHERE user_id = #{userId} ORDER BY id
+    </select>
+</mapper>

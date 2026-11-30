@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.pear.ai.gateway.infrastructure.persistence.mapper.RequestBindingMapper">
+    <delete id="deleteBindings">DELETE FROM mcp_request_binding WHERE operation_id = #{operationId}</delete>
+
+    <insert id="insertBindings">
+        INSERT INTO mcp_request_binding (operation_id, argument_path, location, destination, serialization) VALUES
+        <foreach collection="rows" item="b" separator=",">
+            (#{b.operationId}, #{b.argumentPath}, #{b.location}, #{b.destination}, #{b.serialization})
+        </foreach>
+    </insert>
+</mapper>

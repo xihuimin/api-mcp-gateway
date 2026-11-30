@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.pear.ai.gateway.infrastructure.persistence.mapper.SourceOperationMapper">
+    <select id="operations" resultType="cn.pear.ai.gateway.infrastructure.persistence.po.SourceOperationPO">
+        SELECT operation_id, http_method, path_template FROM mcp_source_operation WHERE source_id = #{sourceId}
+    </select>
+
+    <select id="unpublishedOperations" resultType="cn.pear.ai.gateway.infrastructure.persistence.po.SourceOperationPO">
+        SELECT o.operation_id, o.http_method, o.path_template
+        FROM mcp_source_operation o
+        LEFT JOIN mcp_gateway_tool t ON t.operation_id = o.operation_id
+        WHERE o.source_id = #{sourceId} AND o.present_in_source = 1 AND t.tool_id IS NULL
+    </select>
+
+    <update id="markAbsent">UPDATE mcp_source_operation SET present_in_source = 0 WHERE source_id = #{sourceId}</update>
+
+    <insert id="insertOperation">
+        INSERT INTO mcp_source_operation (operation_id, source_id, target_id, http_method, path_template, call_options)
+        SELECT #{operationId}, #{sourceId}, id, #{httpMethod}, #{pathTemplate},
+               JSON_MERGE_PATCH(JSON_OBJECT(), #{callOptions,jdbcType=VARCHAR})
+        FROM mcp_http_target WHERE id = #{targetId} AND source_id = #{sourceId}
+    </insert>
+
+    <update id="updateOperation">
+        UPDATE mcp_source_operation SET present_in_source = 1, target_id = #{targetId}
+        <if test="callOptions != null">
+            , call_options = JSON_MERGE_PATCH(COALESCE(call_options, JSON_OBJECT()), #{callOptions})
+        </if>
+        WHERE source_id = #{sourceId} AND operation_id = #{operationId}
+          AND EXISTS (SELECT 1 FROM mcp_http_target WHERE id = #{targetId} AND source_id = #{sourceId})
+    </update>
+</mapper>

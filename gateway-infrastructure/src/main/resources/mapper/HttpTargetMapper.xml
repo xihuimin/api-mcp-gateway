@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.pear.ai.gateway.infrastructure.persistence.mapper.HttpTargetMapper">
+    <select id="targets" resultType="cn.pear.ai.gateway.infrastructure.persistence.po.HttpTargetPO">
+        SELECT id, base_url FROM mcp_http_target WHERE source_id = #{sourceId}
+    </select>
+
+    <insert id="insertTargets">
+        INSERT INTO mcp_http_target (source_id, base_url) VALUES
+        <foreach collection="rows" item="row" separator=",">(#{row.sourceId}, #{row.baseUrl})</foreach>
+    </insert>
+</mapper>
