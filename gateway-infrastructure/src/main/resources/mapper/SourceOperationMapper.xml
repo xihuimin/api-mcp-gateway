@@ -1,12 +1,15 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
-<mapper namespace="cn.pear.ai.gateway.infrastructure.persistence.mapper.SourceOperationMapper">
-    <select id="operations" resultType="cn.pear.ai.gateway.infrastructure.persistence.po.SourceOperationPO">
-        SELECT operation_id, http_method, path_template FROM mcp_source_operation WHERE source_id = #{sourceId}
+<mapper namespace="cn.pear.ai.gateway.infrastructure.dao.mapper.protocol.SourceOperationMapper">
+    <select id="operations" resultType="cn.pear.ai.gateway.domain.protocol.model.valobj.RegisteredOperation">
+        SELECT o.operation_id, o.http_method AS method, o.path_template AS path, t.tool_id
+        FROM mcp_source_operation o
+        LEFT JOIN mcp_gateway_tool t ON t.operation_id = o.operation_id
+        WHERE o.source_id = #{sourceId}
     </select>
 
-    <select id="unpublishedOperations" resultType="cn.pear.ai.gateway.infrastructure.persistence.po.SourceOperationPO">
-        SELECT o.operation_id, o.http_method, o.path_template
+    <select id="unpublishedOperations" resultType="cn.pear.ai.gateway.domain.protocol.model.valobj.RegisteredOperation">
+        SELECT o.operation_id, o.http_method AS method, o.path_template AS path, t.tool_id
         FROM mcp_source_operation o
         LEFT JOIN mcp_gateway_tool t ON t.operation_id = o.operation_id
         WHERE o.source_id = #{sourceId} AND o.present_in_source = 1 AND t.tool_id IS NULL

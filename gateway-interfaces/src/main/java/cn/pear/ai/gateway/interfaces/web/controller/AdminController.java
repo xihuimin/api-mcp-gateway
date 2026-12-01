@@ -1,17 +1,17 @@
 package cn.pear.ai.gateway.interfaces.web.controller;
 
-import cn.pear.ai.gateway.application.command.UpdateGatewayCommand;
-import cn.pear.ai.gateway.application.dto.ApiKeyRateLimitDefaultsDTO;
-import cn.pear.ai.gateway.application.dto.ApiKeySummaryDTO;
-import cn.pear.ai.gateway.application.dto.CreatedApiKeyDTO;
-import cn.pear.ai.gateway.application.dto.GatewayDTO;
-import cn.pear.ai.gateway.application.dto.SourceSummaryDTO;
-import cn.pear.ai.gateway.application.dto.ToolDetailDTO;
-import cn.pear.ai.gateway.application.dto.ToolSummaryDTO;
-import cn.pear.ai.gateway.application.service.AccessAppService;
-import cn.pear.ai.gateway.application.service.ToolAppService;
-import cn.pear.ai.gateway.domain.exception.BizException;
-import cn.pear.ai.gateway.domain.model.gateway.EnableStatusEnum;
+import cn.pear.ai.gateway.application.access.command.UpdateGatewayCommand;
+import cn.pear.ai.gateway.application.access.dto.ApiKeyRateLimitDefaultsDTO;
+import cn.pear.ai.gateway.application.access.dto.ApiKeySummaryDTO;
+import cn.pear.ai.gateway.application.access.dto.CreatedApiKeyDTO;
+import cn.pear.ai.gateway.application.access.dto.GatewayDTO;
+import cn.pear.ai.gateway.application.protocol.dto.SourceSummaryDTO;
+import cn.pear.ai.gateway.application.protocol.dto.ToolDetailDTO;
+import cn.pear.ai.gateway.application.protocol.dto.ToolSummaryDTO;
+import cn.pear.ai.gateway.application.access.service.AccessAppService;
+import cn.pear.ai.gateway.application.protocol.service.ToolManagementAppService;
+import cn.pear.ai.gateway.domain.support.exception.BizException;
+import cn.pear.ai.gateway.domain.support.model.valobj.EnableStatusEnum;
 import cn.pear.ai.gateway.interfaces.web.filter.AdminSession;
 import cn.pear.ai.gateway.interfaces.web.request.AdminLoginRequest;
 import cn.pear.ai.gateway.interfaces.web.request.CreateApiKeyRequest;
@@ -55,11 +55,11 @@ import java.util.List;
 @Slf4j
 public class AdminController {
     private final AccessAppService accessAppService;
-    private final ToolAppService toolAppService;
+    private final ToolManagementAppService toolManagementAppService;
 
-    public AdminController(AccessAppService accessAppService, ToolAppService toolAppService) {
+    public AdminController(AccessAppService accessAppService, ToolManagementAppService toolManagementAppService) {
         this.accessAppService = accessAppService;
-        this.toolAppService = toolAppService;
+        this.toolManagementAppService = toolManagementAppService;
     }
 
     /**
@@ -259,7 +259,7 @@ public class AdminController {
     @GetMapping("/gateways/{gateway}/sources")
     public ApiResponse<List<SourceSummaryDTO>> sources(
             @RequestAttribute(AdminSession.USER_ID_ATTRIBUTE) long adminUserId, @PathVariable String gateway) {
-        return ApiResponse.ok(toolAppService.sources(adminUserId, gateway));
+        return ApiResponse.ok(toolManagementAppService.sources(adminUserId, gateway));
     }
 
     /**
@@ -273,7 +273,7 @@ public class AdminController {
     @GetMapping("/gateways/{gateway}/tools")
     public ApiResponse<List<ToolSummaryDTO>> tools(
             @RequestAttribute(AdminSession.USER_ID_ATTRIBUTE) long adminUserId, @PathVariable String gateway) {
-        return ApiResponse.ok(toolAppService.tools(adminUserId, gateway));
+        return ApiResponse.ok(toolManagementAppService.tools(adminUserId, gateway));
     }
 
     /**
@@ -288,7 +288,7 @@ public class AdminController {
     @GetMapping("/gateways/{gateway}/tools/{id}")
     public ApiResponse<ToolDetailDTO> toolDetail(
             @RequestAttribute(AdminSession.USER_ID_ATTRIBUTE) long adminUserId, @PathVariable String gateway, @PathVariable long id) {
-        return ApiResponse.ok(toolAppService.toolDetail(adminUserId, gateway, id));
+        return ApiResponse.ok(toolManagementAppService.toolDetail(adminUserId, gateway, id));
     }
 
     /**
@@ -303,7 +303,7 @@ public class AdminController {
     @DeleteMapping("/gateways/{gateway}/tools/{id}")
     public ApiResponse<Void> deleteTool(
             @RequestAttribute(AdminSession.USER_ID_ATTRIBUTE) long adminUserId, @PathVariable String gateway, @PathVariable long id) {
-        toolAppService.deleteTool(adminUserId, gateway, id);
+        toolManagementAppService.deleteTool(adminUserId, gateway, id);
         return ApiResponse.ok(null);
     }
 
@@ -338,7 +338,7 @@ public class AdminController {
             @PathVariable String gateway,
             @PathVariable long id,
             @Valid @RequestBody UpdatePublicationStatusRequest form) {
-        toolAppService.setToolStatus(adminUserId, gateway, id, EnableStatusEnum.fromCode(form.status()));
+        toolManagementAppService.setToolStatus(adminUserId, gateway, id, EnableStatusEnum.fromCode(form.status()));
         return ApiResponse.ok(null);
     }
 
@@ -358,7 +358,7 @@ public class AdminController {
             @PathVariable String gateway,
             @PathVariable String code,
             @Valid @RequestBody UpdatePublicationStatusRequest form) {
-        toolAppService.setSourceStatus(adminUserId, gateway, code, EnableStatusEnum.fromCode(form.status()));
+        toolManagementAppService.setSourceStatus(adminUserId, gateway, code, EnableStatusEnum.fromCode(form.status()));
         return ApiResponse.ok(null);
     }
 

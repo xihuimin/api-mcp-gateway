@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
-<mapper namespace="cn.pear.ai.gateway.infrastructure.persistence.mapper.UserApiKeyGatewayMapper">
+<mapper namespace="cn.pear.ai.gateway.infrastructure.dao.mapper.access.UserApiKeyGatewayMapper">
     <delete id="clearScope">DELETE FROM mcp_user_api_key_gateway WHERE api_key_id = #{keyId}</delete>
 
     <insert id="addScope">

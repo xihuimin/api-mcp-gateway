@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
-<mapper namespace="cn.pear.ai.gateway.infrastructure.persistence.mapper.ApiSourceMapper">
-    <select id="sources" resultType="cn.pear.ai.gateway.infrastructure.persistence.projection.SourceSummaryRow">
+<mapper namespace="cn.pear.ai.gateway.infrastructure.dao.mapper.protocol.ApiSourceMapper">
+    <select id="sources" resultType="cn.pear.ai.gateway.infrastructure.dao.projection.protocol.SourceSummaryRow">
         SELECT s.source_code AS code, s.source_name AS name, s.status, s.version, COUNT(t.tool_id) AS tool_count
         FROM mcp_api_source s
         LEFT JOIN mcp_source_operation o ON o.source_id = s.id AND o.present_in_source = 1
@@ -11,7 +11,7 @@
 
     <update id="setSourceStatus">UPDATE mcp_api_source SET status = #{status}, version = version + 1 WHERE gateway_id = #{gateway} AND source_code = #{code}</update>
 
-    <select id="lockSource" resultType="cn.pear.ai.gateway.infrastructure.persistence.po.ApiSourcePO">
+    <select id="lockSource" resultType="cn.pear.ai.gateway.infrastructure.dao.po.protocol.ApiSourcePO">
         SELECT id, content_hash, source_options, source_name FROM mcp_api_source
         WHERE gateway_id = #{gateway} AND source_code = #{code} FOR UPDATE
     </select>

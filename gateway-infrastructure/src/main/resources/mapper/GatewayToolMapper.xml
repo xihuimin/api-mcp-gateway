@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
-<mapper namespace="cn.pear.ai.gateway.infrastructure.persistence.mapper.GatewayToolMapper">
+<mapper namespace="cn.pear.ai.gateway.infrastructure.dao.mapper.protocol.GatewayToolMapper">
     <sql id="managementTables">
         FROM mcp_gateway_tool t
         JOIN mcp_source_operation o ON o.operation_id = t.operation_id
         JOIN mcp_api_source s ON s.id = o.source_id AND s.gateway_id = t.gateway_id
     </sql>
 
-    <select id="tools" resultType="cn.pear.ai.gateway.infrastructure.persistence.projection.ToolSummaryRow">
+    <select id="tools" resultType="cn.pear.ai.gateway.infrastructure.dao.projection.protocol.ToolSummaryRow">
         SELECT t.tool_id, t.tool_name, t.tool_description, s.source_code, t.status, o.present_in_source
         <include refid="managementTables"/>
         WHERE t.gateway_id = #{gateway} ORDER BY t.tool_name
@@ -17,7 +17,7 @@
         SELECT tool_name FROM mcp_gateway_tool WHERE gateway_id = #{gateway}
     </select>
 
-    <select id="detail" resultType="cn.pear.ai.gateway.infrastructure.persistence.projection.ToolDetailRow">
+    <select id="detail" resultType="cn.pear.ai.gateway.infrastructure.dao.projection.protocol.ToolDetailRow">
         SELECT t.tool_id, t.tool_name, t.tool_description, s.source_code, s.source_name,
                t.status, o.present_in_source, o.http_method AS method, o.path_template AS path,
                t.input_schema, s.source_content
@@ -40,33 +40,4 @@
         UPDATE mcp_gateway_tool SET tool_description = #{toolDescription}, input_schema = #{inputSchema},
             tool_version = tool_version + 1 WHERE operation_id = #{operationId}
     </update>
-
-    <sql id="publicationTables">
-        FROM mcp_gateway_tool t
-        JOIN mcp_source_operation o ON o.operation_id = t.operation_id AND o.present_in_source = 1
-        JOIN mcp_api_source s ON s.id = o.source_id AND s.gateway_id = t.gateway_id AND s.status = 1
-        JOIN mcp_http_target h ON h.id = o.target_id AND h.source_id = s.id
-        JOIN mcp_gateway g ON g.gateway_id = t.gateway_id AND g.status = 1
-    </sql>
-
-    <sql id="available">
-        WHERE t.gateway_id = #{gateway} AND t.status = 1
-    </sql>
-
-    <select id="list" resultType="cn.pear.ai.gateway.infrastructure.persistence.po.GatewayToolPO">
-        SELECT t.tool_name, t.tool_description, t.input_schema
-        <include refid="publicationTables"/> <include refid="available"/> ORDER BY t.tool_name
-    </select>
-
-    <!-- 调用时按 operation_id 联查请求绑定，左连接保留没有参数绑定的工具。 -->
-    <select id="find" resultType="cn.pear.ai.gateway.infrastructure.persistence.projection.ToolExecutionRow">
-        SELECT t.tool_id, s.id AS source_id,
-               t.tool_name AS name, t.tool_description AS description, t.input_schema,
-               o.http_method AS method, o.path_template AS path, h.base_url, h.default_options AS defaults,
-               o.call_options AS overrides, b.argument_path, b.location, b.destination, b.serialization
-        <include refid="publicationTables"/>
-        LEFT JOIN mcp_request_binding b ON b.operation_id = o.operation_id
-        <include refid="available"/> AND t.tool_name = #{name}
-        ORDER BY b.id
-    </select>
 </mapper>

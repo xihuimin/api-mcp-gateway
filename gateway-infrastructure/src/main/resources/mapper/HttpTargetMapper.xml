@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
-<mapper namespace="cn.pear.ai.gateway.infrastructure.persistence.mapper.HttpTargetMapper">
-    <select id="targets" resultType="cn.pear.ai.gateway.infrastructure.persistence.po.HttpTargetPO">
+<mapper namespace="cn.pear.ai.gateway.infrastructure.dao.mapper.protocol.HttpTargetMapper">
+    <select id="targets" resultType="cn.pear.ai.gateway.infrastructure.dao.po.protocol.HttpTargetPO">
         SELECT id, base_url FROM mcp_http_target WHERE source_id = #{sourceId}
     </select>
 

@@ -1,10 +1,10 @@
 package cn.pear.ai.gateway.interfaces.web.controller.chat;
 
-import cn.pear.ai.gateway.application.dto.chat.AiDebugConfigDTO;
-import cn.pear.ai.gateway.application.dto.chat.AiDebugTurnDTO;
-import cn.pear.ai.gateway.application.service.chat.ChatAppService;
-import cn.pear.ai.gateway.domain.exception.BizException;
-import cn.pear.ai.gateway.domain.model.chat.ChatMessage;
+import cn.pear.ai.gateway.application.mcp.dto.AiDebugConfigDTO;
+import cn.pear.ai.gateway.application.mcp.dto.AiDebugTurnDTO;
+import cn.pear.ai.gateway.application.mcp.service.AiDebugAppService;
+import cn.pear.ai.gateway.domain.support.exception.BizException;
+import cn.pear.ai.gateway.domain.support.model.valobj.ChatMessage;
 import cn.pear.ai.gateway.interfaces.web.filter.AdminSession;
 import cn.pear.ai.gateway.interfaces.web.request.chat.AiDebugChatRequest;
 import cn.pear.ai.gateway.interfaces.web.response.ApiResponse;
@@ -30,10 +30,10 @@ import java.util.List;
 @RestController
 @RequestMapping("/admin/gateways/{gateway}/ai-debug")
 public class AiDebugController {
-    private final ChatAppService chatAppService;
+    private final AiDebugAppService aiDebugAppService;
 
-    public AiDebugController(ChatAppService chatAppService) {
-        this.chatAppService = chatAppService;
+    public AiDebugController(AiDebugAppService aiDebugAppService) {
+        this.aiDebugAppService = aiDebugAppService;
     }
 
     /**
@@ -47,7 +47,7 @@ public class AiDebugController {
     @GetMapping
     public ApiResponse<AiDebugConfigDTO> config(@RequestAttribute(AdminSession.USER_ID_ATTRIBUTE) long userId,
             @PathVariable String gateway) {
-        return ApiResponse.ok(chatAppService.config(userId, gateway));
+        return ApiResponse.ok(aiDebugAppService.config(userId, gateway));
     }
 
     /**
@@ -66,6 +66,6 @@ public class AiDebugController {
         List<ChatMessage> history = request.messages().stream()
                 .map(message -> new ChatMessage(message.role(), message.text()))
                 .toList();
-        return ApiResponse.ok(chatAppService.chat(userId, gateway, request.mcpApiKey(), history));
+        return ApiResponse.ok(aiDebugAppService.chat(userId, gateway, request.mcpApiKey(), history));
     }
 }

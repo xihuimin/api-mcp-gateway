@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.pear.ai.gateway.infrastructure.dao.mapper.mcp.McpToolCatalogMapper">
+    <sql id="publicationTables">
+        FROM mcp_gateway_tool t
+        JOIN mcp_source_operation o ON o.operation_id = t.operation_id AND o.present_in_source = 1
+        JOIN mcp_api_source s ON s.id = o.source_id AND s.gateway_id = t.gateway_id AND s.status = 1
+        JOIN mcp_http_target h ON h.id = o.target_id AND h.source_id = s.id
+        JOIN mcp_gateway g ON g.gateway_id = t.gateway_id AND g.status = 1
+    </sql>
+
+    <sql id="availableInGateway">
+        WHERE t.gateway_id = #{gateway} AND t.status = 1
+    </sql>
+
+    <select id="list" resultType="cn.pear.ai.gateway.infrastructure.dao.projection.mcp.ToolDescriptionRow">
+        SELECT t.tool_name AS name, t.tool_description AS description, t.input_schema
+        <include refid="publicationTables"/> <include refid="availableInGateway"/> ORDER BY t.tool_name
+    </select>
+
+    <!-- 调用时按 operation_id 联查请求绑定，左连接保留没有参数绑定的工具。 -->
+    <select id="find" resultType="cn.pear.ai.gateway.infrastructure.dao.projection.mcp.ToolExecutionRow">
+        SELECT t.tool_id, s.id AS source_id,
+               t.input_schema,
+               o.http_method AS method, o.path_template AS path, h.base_url, h.default_options AS defaults,
+               o.call_options AS overrides, b.argument_path, b.location, b.destination, b.serialization
+        <include refid="publicationTables"/>
+        LEFT JOIN mcp_request_binding b ON b.operation_id = o.operation_id
+        <include refid="availableInGateway"/> AND t.tool_name = #{name}
+        ORDER BY b.id
+    </select>
+</mapper>

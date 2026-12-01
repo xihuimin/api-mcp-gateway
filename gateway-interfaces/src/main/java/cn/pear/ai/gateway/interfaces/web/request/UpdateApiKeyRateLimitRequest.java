@@ -1,8 +1,9 @@
 package cn.pear.ai.gateway.interfaces.web.request;
 
-import static cn.pear.ai.gateway.domain.constant.ToolCallQuotaConstants.MAX_RATE_LIMIT_PER_HOUR;
+import static cn.pear.ai.gateway.domain.support.constant.ToolCallQuotaConstants.MAX_RATE_LIMIT_PER_HOUR;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;

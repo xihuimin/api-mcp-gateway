@@ -1,6 +1,7 @@
 package cn.pear.ai.gateway.config;
 
-import cn.pear.ai.gateway.application.service.AccessAppService;
+import cn.pear.ai.gateway.application.access.service.AccessAppService;
+
 import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;

@@ -1,11 +1,12 @@
 package cn.pear.ai.gateway.interfaces.web.filter;
 
-import static cn.pear.ai.gateway.application.constant.TraceConstants.TRACE_ID_MDC_KEY;
+import static cn.pear.ai.gateway.application.support.logging.TraceConstants.TRACE_ID_MDC_KEY;
 
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+
 import org.slf4j.MDC;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;

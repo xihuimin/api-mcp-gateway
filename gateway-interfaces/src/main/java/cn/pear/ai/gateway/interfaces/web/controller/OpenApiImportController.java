@@ -1,9 +1,9 @@
 package cn.pear.ai.gateway.interfaces.web.controller;
 
-import cn.pear.ai.gateway.application.command.ImportOpenApiCommand;
-import cn.pear.ai.gateway.application.command.ImportOpenApiUrlCommand;
-import cn.pear.ai.gateway.application.service.ToolAppService;
-import cn.pear.ai.gateway.domain.exception.BizException;
+import cn.pear.ai.gateway.application.protocol.command.ImportOpenApiCommand;
+import cn.pear.ai.gateway.application.protocol.command.ImportOpenApiUrlCommand;
+import cn.pear.ai.gateway.application.protocol.service.OpenApiImportAppService;
+import cn.pear.ai.gateway.domain.support.exception.BizException;
 import cn.pear.ai.gateway.interfaces.web.filter.AdminSession;
 import cn.pear.ai.gateway.interfaces.web.request.OpenApiUrlImportRequest;
 import cn.pear.ai.gateway.interfaces.web.response.ApiResponse;
@@ -27,10 +27,10 @@ import java.util.Map;
  */
 @RestController
 public class OpenApiImportController {
-    private final ToolAppService toolAppService;
+    private final OpenApiImportAppService openApiImportAppService;
 
-    public OpenApiImportController(ToolAppService toolAppService) {
-        this.toolAppService = toolAppService;
+    public OpenApiImportController(OpenApiImportAppService openApiImportAppService) {
+        this.openApiImportAppService = openApiImportAppService;
     }
 
     /**
@@ -57,7 +57,7 @@ public class OpenApiImportController {
             @RequestParam(required = false) String baseUrl,
             @RequestBody byte[] specification) {
         int count =
-                toolAppService.importOpenApi(
+                openApiImportAppService.importOpenApi(
                         new ImportOpenApiCommand(
                                 adminUserId,
                                 gateway,
@@ -92,7 +92,7 @@ public class OpenApiImportController {
             @RequestParam(required = false) String baseUrl,
             @Valid @RequestBody OpenApiUrlImportRequest request) {
         int count =
-                toolAppService.importOpenApiFromUrl(
+                openApiImportAppService.importOpenApiFromUrl(
                         new ImportOpenApiUrlCommand(
                                 adminUserId, gateway, code, sourceName(code, name), request.url(), baseUrl));
         return ApiResponse.ok(Map.of("toolCount", count));

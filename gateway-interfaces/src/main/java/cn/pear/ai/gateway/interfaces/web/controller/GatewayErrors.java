@@ -1,7 +1,7 @@
 package cn.pear.ai.gateway.interfaces.web.controller;
 
-import cn.pear.ai.gateway.domain.constant.BizErrorCodeEnum;
-import cn.pear.ai.gateway.domain.exception.BizException;
+import cn.pear.ai.gateway.domain.support.constant.BizErrorCodeEnum;
+import cn.pear.ai.gateway.domain.support.exception.BizException;
 import cn.pear.ai.gateway.interfaces.web.response.ApiErrorResponse;
 
 import jakarta.servlet.http.HttpServletRequest;

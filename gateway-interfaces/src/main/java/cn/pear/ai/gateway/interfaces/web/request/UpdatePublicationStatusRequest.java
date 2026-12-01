@@ -1,7 +1,7 @@
 package cn.pear.ai.gateway.interfaces.web.request;
 
-import static cn.pear.ai.gateway.domain.model.gateway.EnableStatusEnum.DISABLED_CODE;
-import static cn.pear.ai.gateway.domain.model.gateway.EnableStatusEnum.ENABLED_CODE;
+import static cn.pear.ai.gateway.domain.support.model.valobj.EnableStatusEnum.DISABLED_CODE;
+import static cn.pear.ai.gateway.domain.support.model.valobj.EnableStatusEnum.ENABLED_CODE;
 
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;

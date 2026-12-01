@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
-<mapper namespace="cn.pear.ai.gateway.infrastructure.persistence.mapper.UserApiKeyMapper">
-    <select id="authorize" resultType="cn.pear.ai.gateway.infrastructure.persistence.projection.GrantRow">
+<mapper namespace="cn.pear.ai.gateway.infrastructure.dao.mapper.access.UserApiKeyMapper">
+    <select id="authorize" resultType="cn.pear.ai.gateway.infrastructure.dao.projection.access.GrantRow">
         SELECT k.user_id, k.id AS key_id, g.gateway_name, g.gateway_desc, g.server_version, k.rate_limit_per_hour
         FROM mcp_user_api_key k
         JOIN mcp_user u ON u.id = k.user_id AND u.status = 1
@@ -31,7 +31,7 @@
         WHERE user_id = #{userId} AND id = #{keyId}
     </update>
 
-    <select id="keys" resultType="cn.pear.ai.gateway.infrastructure.persistence.po.UserApiKeyPO">
+    <select id="keys" resultType="cn.pear.ai.gateway.infrastructure.dao.po.access.UserApiKeyPO">
         SELECT id, key_name, key_prefix, expire_time, status, rate_limit_per_hour
         FROM mcp_user_api_key WHERE user_id = #{userId} ORDER BY id
     </select>
