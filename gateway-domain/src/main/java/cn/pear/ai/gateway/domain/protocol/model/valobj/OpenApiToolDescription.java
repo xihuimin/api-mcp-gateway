@@ -6,9 +6,9 @@ import java.util.Locale;
 public record OpenApiToolDescription(String summary, String description) {
     public String original(String method, String path) {
         return List.of(summary, description).stream()
-                .filter(s -> !s.isBlank())
+                .filter(text -> !text.isBlank())
                 .distinct()
-                .reduce((a, b) -> a + "\n" + b)
+                .reduce((first, second) -> first + "\n" + second)
                 .orElse(method.toUpperCase(Locale.ROOT) + " " + path);
     }
 }

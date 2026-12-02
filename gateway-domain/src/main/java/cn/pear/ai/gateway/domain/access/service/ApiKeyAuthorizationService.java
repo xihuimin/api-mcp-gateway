@@ -1,107 +1,84 @@
 package cn.pear.ai.gateway.domain.access.service;
 
-import static cn.pear.ai.gateway.domain.support.constant.BizErrorCodeEnum.FORBIDDEN;
-import static cn.pear.ai.gateway.domain.support.constant.BizErrorCodeEnum.UNAUTHENTICATED;
-
-import cn.pear.ai.gateway.domain.access.adapter.repository.ApiKeyRepository;
-import cn.pear.ai.gateway.domain.access.model.valobj.ApiKeyFormat;
 import cn.pear.ai.gateway.domain.access.model.valobj.ApiKeyGrant;
 import cn.pear.ai.gateway.domain.access.model.valobj.ApiKeySummary;
 import cn.pear.ai.gateway.domain.access.model.valobj.IssuedApiKey;
 import cn.pear.ai.gateway.domain.support.exception.BizException;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.security.SecureRandom;
 import java.time.LocalDateTime;
-import java.time.ZoneOffset;
-import java.util.Base64;
 import java.util.List;
 
-public class ApiKeyAuthorizationService {
-    private final ApiKeyRepository apiKeyRepository;
+/**
+ * 生成客户端 Key，按当前状态、有效期和网关授权校验每个请求。
+ *
+ * @author LTWind
+ * @date 2026/12/01
+ */
+public interface ApiKeyAuthorizationService {
+    /**
+     * 校验调用方持有的凭据及其对目标网关的授权。
+     *
+     * @param bearer 客户端提供的 Bearer 头
+     * @param gateway 目标网关标识
+     * @return 本次请求生效的授权信息
+     * @throws BizException 凭据失效或网关未授权时抛出
+     */
+    ApiKeyGrant authorize(String bearer, String gateway);
 
-    public ApiKeyAuthorizationService(ApiKeyRepository apiKeyRepository) {
-        this.apiKeyRepository = apiKeyRepository;
-    }
+    /**
+     * 为用户签发仅保存摘要的客户端 Key。
+     *
+     * @param userId 所有者主键
+     * @param name 管理端展示名称
+     * @param ownedGateways 已核对归属的网关集合
+     * @param expiry 到期时刻，可为空
+     * @param rateLimitPerHour 每小时额度覆盖值，可为空
+     * @return 新 Key 的标识与一次性原值
+     */
+    IssuedApiKey issue(long userId, String name, List<String> ownedGateways, LocalDateTime expiry,
+            Long rateLimitPerHour);
 
-    private final SecureRandom random = new SecureRandom();
+    /**
+     * 设置当前用户持有的 Key 的小时额度。
+     *
+     * @param userId Key 所有者
+     * @param keyId 凭据记录主键
+     * @param rateLimitPerHour 可空的每小时额度覆盖值
+     * @throws BizException Key 不属于用户时抛出
+     */
+    void setKeyRateLimit(long userId, long keyId, Long rateLimitPerHour);
 
-    public ApiKeyGrant authorize(String bearer, String gateway) {
-        if (bearer == null || !bearer.regionMatches(true, 0, "Bearer ", 0, 7)) {
-            throw new BizException(UNAUTHENTICATED);
-        }
-        // 用 Key 摘要和当前 UTC 时间查库，让撤销、到期和授权变更在下一次请求时生效。
-        var grant =
-                apiKeyRepository
-                        .authorize(
-                                digest(bearer.substring(7)),
-                                gateway,
-                                LocalDateTime.now(ZoneOffset.UTC))
-                        .orElseThrow(() -> new BizException(UNAUTHENTICATED));
-        if (grant.gatewayName() == null) {
-            // 查询已确认凭据有效，但未关联到可访问的目标网关。保留用户和 Key ID 供审计。
-            throw new BizException(FORBIDDEN, grant.userId(), grant.keyId());
-        }
-        return grant;
-    }
+    /**
+     * 以已核对归属的网关替换此 Key 的授权范围。
+     *
+     * @param userId 当前用户记录主键
+     * @param keyId 用户凭据记录主键
+     * @param gateways 已核对归属的网关标识列表，空列表表示清空授权
+     */
+    void replaceScope(long userId, long keyId, List<String> gateways);
 
-    public IssuedApiKey createKey(
-            long userId,
-            String name,
-            List<String> gateways,
-            LocalDateTime expiry,
-            Long rateLimitPerHour) {
-        byte[] randomBytes = new byte[ApiKeyFormat.RANDOM_BYTES];
-        random.nextBytes(randomBytes);
-        String apiKey =
-                ApiKeyFormat.PREFIX
-                        + Base64.getUrlEncoder().withoutPadding().encodeToString(randomBytes);
-        long keyId =
-                apiKeyRepository.createKey(
-                        userId,
-                        name,
-                        digest(apiKey),
-                        apiKey.substring(0, 12),
-                        expiry,
-                        gateways,
-                        rateLimitPerHour);
-        return new IssuedApiKey(keyId, apiKey);
-    }
+    /**
+     * 读取指定凭据当前的网关授权。
+     *
+     * @param userId 当前用户记录主键
+     * @param keyId 用户凭据记录主键
+     * @return 已授权的网关标识列表
+     */
+    List<String> scope(long userId, long keyId);
 
-    public void setKeyRateLimit(long userId, long keyId, Long rateLimitPerHour) {
-        if (!apiKeyRepository.setRateLimit(userId, keyId, rateLimitPerHour)) {
-            throw new BizException(FORBIDDEN);
-        }
-    }
+    /**
+     * 撤销当前用户的指定凭据。
+     *
+     * @param userId 当前用户记录主键
+     * @param keyId 用户凭据记录主键
+     */
+    void revoke(long userId, long keyId);
 
-    public void replaceScope(long userId, long keyId, List<String> gateways) {
-        if (!apiKeyRepository.replaceScope(userId, keyId, gateways)) {
-            throw new BizException(FORBIDDEN);
-        }
-    }
-
-    public List<String> scope(long userId, long keyId) {
-        return apiKeyRepository.scope(userId, keyId).orElseThrow(() -> new BizException(FORBIDDEN));
-    }
-
-    public void revoke(long userId, long keyId) {
-        if (!apiKeyRepository.revoke(userId, keyId)) {
-            throw new BizException(FORBIDDEN);
-        }
-    }
-
-    public List<ApiKeySummary> keys(long userId) {
-        return apiKeyRepository.keys(userId);
-    }
-
-    private static byte[] digest(String raw) {
-        try {
-            return MessageDigest.getInstance("SHA-256")
-                    .digest(raw.getBytes(StandardCharsets.UTF_8));
-        } catch (NoSuchAlgorithmException failure) {
-            throw new IllegalStateException(failure);
-        }
-    }
+    /**
+     * 列出用户的凭据摘要。
+     *
+     * @param userId 凭据所有者
+     * @return 可展示的凭据元数据
+     */
+    List<ApiKeySummary> keys(long userId);
 }

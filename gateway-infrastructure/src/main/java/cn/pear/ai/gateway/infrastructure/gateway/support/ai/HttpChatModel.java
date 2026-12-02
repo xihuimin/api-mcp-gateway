@@ -30,14 +30,14 @@ import java.util.List;
  */
 @Component
 public class HttpChatModel implements ChatModel {
-    private final ChatHttp chatHttpClient;
+    private final ChatHttp chatHttp;
     private final ObjectMapper objectMapper;
     private final URI endpoint;
     private final String model;
     private final String apiKey;
 
-    HttpChatModel(ChatHttp chatHttpClient, ObjectMapper objectMapper, ChatProperties chatProperties) {
-        this.chatHttpClient = chatHttpClient;
+    HttpChatModel(ChatHttp chatHttp, ObjectMapper objectMapper, ChatProperties chatProperties) {
+        this.chatHttp = chatHttp;
         this.objectMapper = objectMapper;
         this.endpoint = endpoint(chatProperties.getBaseUrl());
         this.model = chatProperties.getModel().strip();
@@ -77,11 +77,11 @@ public class HttpChatModel implements ChatModel {
         HttpRequest request = HttpRequest.newBuilder(endpoint).timeout(Duration.ofSeconds(45))
                 .header("Content-Type", "application/json").header("Authorization", "Bearer " + apiKey)
                 .POST(HttpRequest.BodyPublishers.ofString(payload.toString())).build();
-        var response = chatHttpClient.send(request, AI_MODEL_REQUEST_FAILED, AI_MODEL_REQUEST_FAILED.defaultMessage());
+        var response = chatHttp.send(request, AI_MODEL_REQUEST_FAILED, AI_MODEL_REQUEST_FAILED.defaultMessage());
         if (response.statusCode() < 200 || response.statusCode() >= 300) {
             throw failure("模型服务返回 HTTP " + response.statusCode() + "，请检查模型配置或用量。");
         }
-        JsonNode body = chatHttpClient.jsonBody(response.body(), AI_MODEL_REQUEST_FAILED, "模型服务返回了无效 JSON。");
+        JsonNode body = chatHttp.jsonBody(response.body(), AI_MODEL_REQUEST_FAILED, "模型服务返回了无效 JSON。");
         if (body == null || !body.isObject()) {
             throw failure("模型服务未返回有效的回复对象。");
         }

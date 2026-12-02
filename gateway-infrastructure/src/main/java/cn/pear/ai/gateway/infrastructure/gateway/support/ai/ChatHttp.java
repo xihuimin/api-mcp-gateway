@@ -2,7 +2,6 @@ package cn.pear.ai.gateway.infrastructure.gateway.support.ai;
 
 import cn.pear.ai.gateway.domain.support.constant.BizErrorCodeEnum;
 import cn.pear.ai.gateway.domain.support.exception.BizException;
-import cn.pear.ai.gateway.infrastructure.gateway.DebugHttpClient;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -26,11 +25,11 @@ import java.util.concurrent.TimeoutException;
  * @date 2026/11/25
  */
 @Component
-public class ChatHttp implements DebugHttpClient {
+public class ChatHttp {
     private final HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
     private final ObjectMapper objectMapper;
 
-    ChatHttp(ObjectMapper objectMapper) {
+    public ChatHttp(ObjectMapper objectMapper) {
         this.objectMapper = objectMapper;
     }
 

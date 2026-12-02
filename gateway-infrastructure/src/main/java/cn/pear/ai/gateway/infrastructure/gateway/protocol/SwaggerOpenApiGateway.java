@@ -3,15 +3,13 @@ package cn.pear.ai.gateway.infrastructure.gateway.protocol;
 import static cn.pear.ai.gateway.domain.support.constant.BizErrorCodeEnum.INVALID_SPECIFICATION;
 
 import cn.pear.ai.gateway.domain.protocol.adapter.port.OpenApiDocumentReader;
-import cn.pear.ai.gateway.domain.protocol.model.aggregate.OpenApiPublication;
+import cn.pear.ai.gateway.domain.protocol.model.valobj.OpenApiDocument;
 import cn.pear.ai.gateway.domain.protocol.model.valobj.OpenApiOperation;
 import cn.pear.ai.gateway.domain.protocol.model.valobj.OpenApiOriginalOperation;
 import cn.pear.ai.gateway.domain.protocol.model.valobj.OpenApiParameter;
 import cn.pear.ai.gateway.domain.protocol.model.valobj.OpenApiToolDescription;
 import cn.pear.ai.gateway.domain.protocol.model.valobj.OperationRoute;
 import cn.pear.ai.gateway.domain.protocol.model.valobj.ToolBindingLocationEnum;
-import cn.pear.ai.gateway.domain.protocol.model.valobj.ToolDefinition;
-import cn.pear.ai.gateway.domain.protocol.service.OpenApiMappingService;
 import cn.pear.ai.gateway.domain.support.exception.BizException;
 import cn.pear.ai.gateway.domain.support.model.valobj.DownstreamCallOptions;
 import cn.pear.ai.gateway.infrastructure.config.support.DownstreamProperties;
@@ -22,9 +20,6 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
-
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.stereotype.Component;
 
 import java.io.IOException;
 import java.net.URI;
@@ -38,14 +33,17 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.Spliterator;
+import java.util.Spliterators;
+import java.util.stream.Stream;
+import java.util.stream.StreamSupport;
 
 /**
- * 将 OpenAPI 的 HTTP 操作转换为 MCP 工具。 输入 Schema 描述 MCP 客户端可传的参数，绑定记录说明这些参数如何还原为下游 HTTP 请求。
+ * 读取 OpenAPI 文档，解析原始 HTTP 操作及其引用。
  *
  * @author LTWind
  * @date 2026/11/20
  */
-@Component
 public class SwaggerOpenApiGateway implements OpenApiDocumentReader {
     private static final ObjectMapper YAML =
             new ObjectMapper(new YAMLFactory())
@@ -86,17 +84,13 @@ public class SwaggerOpenApiGateway implements OpenApiDocumentReader {
                     "writeOnly",
                     "deprecated");
     private final URI fallbackBaseUrl;
-    private final OpenApiMappingService mapping;
 
-    public SwaggerOpenApiGateway(
-            @Value("${gateway.downstream.base-url:#{null}}") URI fallbackBaseUrl,
-            OpenApiMappingService mapping) {
+    public SwaggerOpenApiGateway(URI fallbackBaseUrl) {
         this.fallbackBaseUrl = fallbackBaseUrl;
-        this.mapping = mapping;
     }
 
     @Override
-    public OpenApiPublication parse(byte[] specification, String baseUrl) {
+    public OpenApiDocument read(byte[] specification, String baseUrl) {
         try {
             // 直接读取原始 JSON/YAML，保留嵌套约束并在读取时检测重复字段。
             JsonNode doc = YAML.readTree(specification);
@@ -105,32 +99,38 @@ public class SwaggerOpenApiGateway implements OpenApiDocumentReader {
                             && doc.path("openapi").asText().matches("3\\.[01]\\.\\d+")
                             && doc.path("paths").isObject(),
                     "Expected OpenAPI 3.0 or 3.1 with paths");
-            List<ToolDefinition> tools = new ArrayList<>();
-            var paths = doc.path("paths").fields();
-            while (paths.hasNext()) {
-                var path = paths.next();
-                if (path.getKey().startsWith("x-")) {
-                    continue;
-                }
-                JsonNode item = resolve(doc, path.getValue(), new HashSet<>());
-                require(item.isObject() && path.getKey().startsWith("/"), "Invalid path item");
-                // 路径节点还可以包含共享参数和服务器配置，只有支持的 HTTP 操作才会生成工具。
-                var operations = item.fields();
-                while (operations.hasNext()) {
-                    var entry = operations.next();
-                    if (METHODS.contains(entry.getKey())) {
-                        tools.add(
-                                operation(
-                                        doc,
-                                        item,
-                                        entry.getValue(),
-                                        path.getKey(),
-                                        entry.getKey(),
-                                        baseUrl));
-                    }
-                }
-            }
-            // Swagger 用于检查文档的基本元数据，工具定义和引用解析均以上面的原始节点为准。
+            return new SwaggerDocument(doc, baseUrl);
+        } catch (IOException | IllegalArgumentException e) {
+            throw new BizException(INVALID_SPECIFICATION, e);
+        }
+    }
+
+    private final class SwaggerDocument implements OpenApiDocument {
+        private final JsonNode doc;
+        private final String baseUrl;
+
+        private SwaggerDocument(JsonNode doc, String baseUrl) {
+            this.doc = doc;
+            this.baseUrl = baseUrl;
+        }
+
+        @Override
+        public Stream<OpenApiOperation> operations() {
+            return fields(doc.path("paths"))
+                    .filter(path -> !path.getKey().startsWith("x-"))
+                    .flatMap(path -> {
+                        JsonNode item = resolve(doc, path.getValue(), new HashSet<>());
+                        require(item.isObject() && path.getKey().startsWith("/"), "Invalid path item");
+                        return fields(item)
+                                .filter(entry -> METHODS.contains(entry.getKey()))
+                                .map(entry -> operation(doc, item, entry.getValue(),
+                                        path.getKey(), entry.getKey(), baseUrl));
+                    });
+        }
+
+        @Override
+        public String version() {
+            // Swagger 检查文档元数据，操作和引用以原始节点为准。
             var options = new io.swagger.v3.parser.core.models.ParseOptions();
             options.setResolve(false);
             options.setValidateExternalRefs(false);
@@ -140,13 +140,18 @@ public class SwaggerOpenApiGateway implements OpenApiDocumentReader {
             require(
                     parsed.getOpenAPI() != null && parsed.getOpenAPI().getInfo() != null,
                     "Invalid OpenAPI document metadata");
-            return new OpenApiPublication(
-                    parsed.getOpenAPI().getOpenapi(),
-                    List.copyOf(tools),
-                    baseUrl == null ? Objects.toString(fallbackBaseUrl, null) : null);
-        } catch (IOException | IllegalArgumentException e) {
-            throw new BizException(INVALID_SPECIFICATION, e);
+            return parsed.getOpenAPI().getOpenapi();
         }
+
+        @Override
+        public String fallbackBaseUrl() {
+            return baseUrl == null ? Objects.toString(SwaggerOpenApiGateway.this.fallbackBaseUrl, null) : null;
+        }
+    }
+
+    private static Stream<Map.Entry<String, JsonNode>> fields(JsonNode node) {
+        return StreamSupport.stream(
+                Spliterators.spliteratorUnknownSize(node.fields(), Spliterator.ORDERED), false);
     }
 
     @Override
@@ -172,7 +177,7 @@ public class SwaggerOpenApiGateway implements OpenApiDocumentReader {
         }
     }
 
-    private ToolDefinition operation(
+    private OpenApiOperation operation(
             JsonNode document,
             JsonNode pathItem,
             JsonNode operation,
@@ -227,18 +232,16 @@ public class SwaggerOpenApiGateway implements OpenApiDocumentReader {
         var text =
                 new OpenApiToolDescription(
                         operation.path("summary").asText(), operation.path("description").asText());
-        var parsed =
-                new OpenApiOperation(
-                        new OperationRoute(method.toUpperCase(Locale.ROOT), path),
-                        operation.path("operationId").asText(method + "_" + path),
-                        targetBaseUrl,
-                        text,
-                        List.copyOf(tags),
-                        resolved,
-                        bodySchema,
-                        bodyRequired,
-                        callOptions(operation.get(CALL_OPTIONS_EXTENSION)));
-        return mapping.define(parsed);
+        return new OpenApiOperation(
+                new OperationRoute(method.toUpperCase(Locale.ROOT), path),
+                operation.path("operationId").asText(method + "_" + path),
+                targetBaseUrl,
+                text,
+                List.copyOf(tags),
+                resolved,
+                bodySchema,
+                bodyRequired,
+                                callOptions(operation.get(CALL_OPTIONS_EXTENSION)));
     }
 
     private static Map<String, Object> callOptions(JsonNode extension) {

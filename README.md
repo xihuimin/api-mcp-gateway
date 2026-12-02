@@ -7,7 +7,7 @@ An OpenAPI-to-MCP gateway built with Java 17 and Spring Boot, with a Vue managem
 ## Features
 
 - Import OpenAPI 3.0 or 3.1 in JSON or YAML from a file or URL. Publish supported operations as MCP tools, including operations with scalar array query parameters.
-- Use MCP Streamable HTTP to discover tools and call downstream APIs.
+- Use MCP Streamable HTTP to discover tools and call downstream APIs. Each POST accepts one JSON-RPC object. A top-level array returns JSON-RPC error `-32600`.
 - Manage gateways, imported sources, tool availability, and gateway-scoped API keys in the console. Redis stores MCP sessions and enforces hourly quotas per key.
 - Inspect the original OpenAPI operation and MCP input schema for each tool. Configure a model to use the console’s AI tool debugger.
 - Configure downstream timeouts and retries. The gateway also supports circuit breaking and records calls in MySQL.
@@ -16,7 +16,7 @@ An OpenAPI-to-MCP gateway built with Java 17 and Spring Boot, with a Vue managem
 
 ### Run locally
 
-Use JDK 17 and Maven. Start a local MySQL 8.4 instance and Redis 7. Create an empty `mcp_gateway` database and initialize it with the [schema script](docker/migrations/V001__gateway_publication_and_access.sql).
+Use JDK 17 and Maven. Start a local MySQL 8.4 instance and Redis 7. Create an empty `mcp_gateway` database and run the scripts in [docker/migrations](docker/migrations) in version order. For an existing V001 database, apply [V002](docker/migrations/V002__remove_tool_call_audit_duration.sql) before starting the updated server. This drops the historical audit duration column.
 
 From the repository root, replace the example credentials with your MySQL account and the credentials you want for the initial admin account. Redis defaults to `localhost:6379`. Set `REDIS_HOST`, `REDIS_PORT`, or `REDIS_PASSWORD` as needed.
 
@@ -51,6 +51,8 @@ Use Docker with the `docker compose` command available.
    ```
 
    Compose starts the console, gateway, MySQL, and Redis. MySQL initializes the database on the first start with a new data volume. Once the services are running, open the console at `http://127.0.0.1:5173`.
+
+When upgrading a Compose project that used the `gateway-server` service name, run `docker compose up --build -d --remove-orphans` once to replace it with `gateway`.
 
 ### Try an MCP tool
 

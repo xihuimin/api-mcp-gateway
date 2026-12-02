@@ -21,10 +21,10 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 @Configuration
 public class AdminSession implements WebMvcConfigurer, HandlerInterceptor {
     public static final String USER_ID_ATTRIBUTE = "adminUserId";
-    private final AccessAppService access;
+    private final AccessAppService accessAppService;
 
-    public AdminSession(AccessAppService access) {
-        this.access = access;
+    public AdminSession(AccessAppService accessAppService) {
+        this.accessAppService = accessAppService;
     }
 
     public static void login(HttpServletRequest request, long userId) {
@@ -52,7 +52,7 @@ public class AdminSession implements WebMvcConfigurer, HandlerInterceptor {
         if (session == null || !(session.getAttribute(USER_ID_ATTRIBUTE) instanceof Long userId)) {
             throw new BizException(BizErrorCodeEnum.UNAUTHENTICATED);
         }
-        access.requireActive(userId);
+        accessAppService.requireActive(userId);
         request.setAttribute(USER_ID_ATTRIBUTE, userId);
         return true;
     }

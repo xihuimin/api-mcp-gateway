@@ -22,5 +22,6 @@ public interface ToolManagementAppService {
             long toolId,
             EnableStatusEnum status);
 
-    void setSourceStatus(long userId, String gateway, String sourceCode, EnableStatusEnum status);
+    void setSourceStatus(
+            long userId, String gateway, String sourceCode, EnableStatusEnum status);
 }

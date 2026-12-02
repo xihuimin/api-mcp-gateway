@@ -34,7 +34,7 @@ public class PublicationJson {
         }
     }
 
-    public String bindingJson(BindingSerialization binding) {
+    public String serialization(BindingSerialization binding) {
         Map<String, Object> fields = new java.util.LinkedHashMap<>();
         if (binding.style() != null) {
             fields.put("style", binding.style());

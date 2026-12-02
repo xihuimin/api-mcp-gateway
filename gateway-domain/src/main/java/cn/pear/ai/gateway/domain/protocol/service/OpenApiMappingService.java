@@ -1,7 +1,8 @@
 package cn.pear.ai.gateway.domain.protocol.service;
 
-
+import cn.pear.ai.gateway.domain.protocol.adapter.port.OpenApiDocumentReader;
 import cn.pear.ai.gateway.domain.protocol.adapter.port.SchemaValidationPort;
+import cn.pear.ai.gateway.domain.protocol.model.aggregate.OpenApiPublication;
 import cn.pear.ai.gateway.domain.protocol.model.valobj.BindingSerialization;
 import cn.pear.ai.gateway.domain.protocol.model.valobj.OpenApiOperation;
 import cn.pear.ai.gateway.domain.protocol.model.valobj.OpenApiParameter;
@@ -24,9 +25,12 @@ import java.util.Set;
 import java.util.regex.Pattern;
 
 public class OpenApiMappingService {
+    private final OpenApiDocumentReader openApiDocumentReader;
     private final SchemaValidationPort schemaValidationPort;
 
-    public OpenApiMappingService(SchemaValidationPort schemaValidationPort) {
+    public OpenApiMappingService(
+            OpenApiDocumentReader openApiDocumentReader, SchemaValidationPort schemaValidationPort) {
+        this.openApiDocumentReader = openApiDocumentReader;
         this.schemaValidationPort = schemaValidationPort;
     }
 
@@ -34,7 +38,17 @@ public class OpenApiMappingService {
             Set.of("string", "number", "boolean", "integer");
     private static final Pattern VARIABLE = Pattern.compile("\\{([^{}]+)}");
 
-    public ToolDefinition define(OpenApiOperation operation) {
+    public OpenApiPublication parse(byte[] specification, String baseUrl) {
+        var document = openApiDocumentReader.read(specification, baseUrl);
+        try (var operations = document.operations()) {
+            var tools = operations.map(this::defineTool).toList();
+            return new OpenApiPublication(document.version(), tools, document.fallbackBaseUrl());
+        } catch (IllegalArgumentException invalid) {
+            throw new BizException(BizErrorCodeEnum.INVALID_SPECIFICATION, invalid);
+        }
+    }
+
+    private ToolDefinition defineTool(OpenApiOperation operation) {
         var route = operation.route();
         String path = route.path();
         require(
@@ -82,7 +96,7 @@ public class OpenApiMappingService {
                             pointer,
                             parameter.location(),
                             parameter.name(),
-                            serialization(parameter)));
+                            parameterSerialization(parameter)));
         }
         require(placeholders.isEmpty(), "Missing path parameter");
         Map<String, Object> schema = new LinkedHashMap<>();
@@ -92,7 +106,7 @@ public class OpenApiMappingService {
         if (!required.isEmpty()) {
             schema.put("required", required);
         }
-        schemaValidationPort.validateSchema(schema);
+        schemaValidationPort.validateDefinition(schema);
         var request =
                 new ToolRequestDefinition(
                         route.method(),
@@ -108,7 +122,7 @@ public class OpenApiMappingService {
         return new ToolDefinition(name, description, request, operation.tags());
     }
 
-    private static BindingSerialization serialization(OpenApiParameter parameter) {
+    private static BindingSerialization parameterSerialization(OpenApiParameter parameter) {
         Object type = parameter.schema().get("type");
         boolean array =
                 parameter.location() == ToolBindingLocationEnum.QUERY && "array".equals(type);

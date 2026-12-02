@@ -1,7 +1,5 @@
 package cn.pear.ai.gateway.infrastructure.config.support;
 
-import cn.pear.ai.gateway.infrastructure.config.mcp.McpClientEndpoint;
-
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 
@@ -12,7 +10,7 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * @date 2026/11/26
  */
 @ConfigurationProperties("gateway.ai")
-public final class ChatProperties implements McpClientEndpoint {
+public final class ChatProperties {
     private final String baseUrl;
     private final String model;
     private final String apiKey;

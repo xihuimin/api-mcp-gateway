@@ -1,9 +1,13 @@
 package cn.pear.ai.gateway.domain.protocol.adapter.repository;
 
-import cn.pear.ai.gateway.domain.protocol.model.aggregate.OpenApiPublication;
+import cn.pear.ai.gateway.domain.protocol.model.valobj.OperationPublication;
+import cn.pear.ai.gateway.domain.protocol.model.valobj.RegisteredOperation;
+import cn.pear.ai.gateway.domain.protocol.model.valobj.SourcePublication;
 import cn.pear.ai.gateway.domain.protocol.model.valobj.SourceSummary;
+import cn.pear.ai.gateway.domain.protocol.model.valobj.StoredSourcePublication;
 
 import java.util.List;
+import java.util.Optional;
 
 /**
  * 管理来源原文、发布和重导。
@@ -30,21 +34,16 @@ public interface ApiSourceRepository {
      */
     boolean setSourceStatus(String gateway, String code, int status);
 
-    /**
-     * 在用户拥有的网关中原子发布来源及其工具定义。
-     *
-     * @param gateway 目标网关标识
-     * @param code 网关内稳定的来源编码
-     * @param name 当前来源、工具或凭据的名称
-     * @param content 未经改写的规范原文
-     * @param baseUrl 可选的基础地址覆盖值
-     * @param publication 在事务外完成校验的发布定义
-     */
-    void publish(
-            String gateway,
-            String code,
-            String name,
-            byte[] content,
-            String baseUrl,
-            OpenApiPublication publication);
+    Optional<StoredSourcePublication> lockSource(String gateway, String code);
+
+    long insertSource(SourcePublication source);
+
+    void updateSource(SourcePublication source);
+
+    List<RegisteredOperation> registeredOperations(long sourceId, boolean restoreOnly);
+
+    List<String> toolNames(String gateway);
+
+    void saveOperations(
+            String gateway, long sourceId, List<OperationPublication> changes, boolean restoreOnly);
 }

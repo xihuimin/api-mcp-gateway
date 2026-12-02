@@ -13,6 +13,7 @@ public final class McpProtocolConstants {
     public static final String INITIALIZE_METHOD = "initialize";
     public static final String LIST_TOOLS_METHOD = "tools/list";
     public static final String CALL_TOOL_METHOD = "tools/call";
+    public static final String NOTIFICATIONS_METHOD = "notifications/initialized";
 
     private McpProtocolConstants() {}
 }

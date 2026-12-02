@@ -4,14 +4,15 @@ import cn.pear.ai.gateway.domain.mcp.adapter.repository.McpSessionRepository;
 import cn.pear.ai.gateway.domain.support.constant.BizErrorCodeEnum;
 import cn.pear.ai.gateway.domain.support.exception.BizException;
 import cn.pear.ai.gateway.infrastructure.config.mcp.McpTransportProperties;
-import cn.pear.ai.gateway.infrastructure.redis.mcp.McpSessionStore;
 
 import lombok.extern.slf4j.Slf4j;
 
+import org.springframework.boot.convert.DurationStyle;
 import org.springframework.dao.DataAccessException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Repository;
 
+import java.time.Duration;
 import java.util.UUID;
 import java.util.function.Supplier;
 
@@ -24,28 +25,41 @@ import java.util.function.Supplier;
 @Repository
 @Slf4j
 public class RedisMcpSessionRepository implements McpSessionRepository {
-    private final McpSessionStore store;
+    private final StringRedisTemplate stringRedisTemplate;
+    private final Duration ttl;
 
-    public RedisMcpSessionRepository(StringRedisTemplate redis, McpTransportProperties properties) {
-        this.store = new McpSessionStore(redis, properties);
+    public RedisMcpSessionRepository(
+            StringRedisTemplate stringRedisTemplate,
+            McpTransportProperties mcpTransportProperties) {
+        this.stringRedisTemplate = stringRedisTemplate;
+        this.ttl = DurationStyle.detectAndParse(mcpTransportProperties.sessionTtl());
+        if (this.ttl.compareTo(Duration.ofMillis(1)) < 0) {
+            throw new IllegalArgumentException("MCP session TTL must be at least one millisecond");
+        }
     }
 
     @Override
     public void create(String gateway, long keyId, UUID sessionId) {
         execute(() -> {
-            store.create(gateway, keyId, sessionId);
+            // 会话值和过期时间在同一次写入中设置，读取时保持原到期时间。
+            stringRedisTemplate.opsForValue().set(key(gateway, keyId, sessionId), "1", ttl);
             return null;
         });
     }
 
     @Override
     public boolean exists(String gateway, long keyId, UUID sessionId) {
-        return execute(() -> store.exists(gateway, keyId, sessionId));
+        return Boolean.TRUE.equals(execute(() -> stringRedisTemplate.hasKey(key(gateway, keyId, sessionId))));
     }
 
     @Override
     public boolean delete(String gateway, long keyId, UUID sessionId) {
-        return execute(() -> store.delete(gateway, keyId, sessionId));
+        return Boolean.TRUE.equals(execute(() -> stringRedisTemplate.delete(key(gateway, keyId, sessionId))));
+    }
+
+    private static String key(String gateway, long keyId, UUID sessionId) {
+        // Redis 键包含网关和已验证的 Key ID，查询与删除都作用于同一授权范围。
+        return "mcp:session:" + gateway + ":" + keyId + ":" + sessionId;
     }
 
     private static <T> T execute(Supplier<T> command) {

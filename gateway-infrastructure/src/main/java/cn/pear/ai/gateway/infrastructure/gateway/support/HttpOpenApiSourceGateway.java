@@ -34,8 +34,8 @@ public class HttpOpenApiSourceGateway implements OpenApiSourceGateway {
     private static final int MAX_BYTES = 4 * 1024 * 1024;
     private final CloseableHttpClient client;
 
-    public HttpOpenApiSourceGateway(OpenApiImportProperties properties) {
-        Set<InetAddress> allowedAddresses = properties.allowedAddresses().stream()
+    public HttpOpenApiSourceGateway(OpenApiImportProperties openApiImportProperties) {
+        Set<InetAddress> allowedAddresses = openApiImportProperties.allowedAddresses().stream()
                 .map(HttpOpenApiSourceGateway::parseAllowedAddress)
                 .collect(Collectors.toUnmodifiableSet());
         client = HttpClients.custom()

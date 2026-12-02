@@ -3,10 +3,11 @@ package cn.pear.ai.gateway.infrastructure.adapter.repository.protocol;
 import static cn.pear.ai.gateway.domain.support.constant.BizErrorCodeEnum.INVALID_SPECIFICATION;
 
 import cn.pear.ai.gateway.domain.protocol.adapter.repository.ApiSourceRepository;
-import cn.pear.ai.gateway.domain.protocol.model.aggregate.OpenApiPublication;
+import cn.pear.ai.gateway.domain.protocol.model.valobj.OperationPublication;
+import cn.pear.ai.gateway.domain.protocol.model.valobj.RegisteredOperation;
+import cn.pear.ai.gateway.domain.protocol.model.valobj.SourcePublication;
 import cn.pear.ai.gateway.domain.protocol.model.valobj.SourceSummary;
-import cn.pear.ai.gateway.domain.protocol.model.valobj.ToolDefinition;
-import cn.pear.ai.gateway.domain.protocol.service.ToolPublicationService;
+import cn.pear.ai.gateway.domain.protocol.model.valobj.StoredSourcePublication;
 import cn.pear.ai.gateway.domain.support.exception.BizException;
 import cn.pear.ai.gateway.infrastructure.dao.PublicationJson;
 import cn.pear.ai.gateway.infrastructure.dao.mapper.protocol.ApiSourceMapper;
@@ -23,12 +24,9 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Repository;
 
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.util.Arrays;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.stream.Collectors;
 
@@ -41,7 +39,6 @@ import java.util.stream.Collectors;
 @Repository
 @RequiredArgsConstructor
 public class ApiSourceRepositoryImpl implements ApiSourceRepository {
-    private final ToolPublicationService planner = new ToolPublicationService();
     private final ApiSourceMapper apiSourceMapper;
     private final HttpTargetMapper httpTargetMapper;
     private final SourceOperationMapper sourceOperationMapper;
@@ -50,7 +47,7 @@ public class ApiSourceRepositoryImpl implements ApiSourceRepository {
     private final GatewayToolMapper gatewayToolMapper;
     private final ToolPOConverter toolPOConverter;
 
-    private final PublicationJson json;
+    private final PublicationJson publicationJson;
 
     @Override
     public List<SourceSummary> sources(String gateway) {
@@ -72,76 +69,68 @@ public class ApiSourceRepositoryImpl implements ApiSourceRepository {
     }
 
     @Override
-    public void publish(
-            String gateway,
-            String code,
-            String name,
-            byte[] content,
-            String baseUrl,
-            OpenApiPublication publication) {
-        Map<String, Object> options = new HashMap<>();
-        if (baseUrl != null) {
-            options.put("baseUrl", baseUrl);
-        } else if (publication.fallbackBaseUrl() != null) {
-            options.put("fallbackBaseUrl", publication.fallbackBaseUrl());
-        }
-        byte[] hash = sha256(content);
-        ApiSourcePO write =
-                ApiSourcePO.builder()
-                        .gatewayId(gateway)
-                        .sourceCode(code)
-                        .sourceName(name)
-                        .sourceFormat("OPENAPI")
-                        .formatVersion(publication.formatVersion())
-                        .sourceContent(content)
-                        .contentHash(hash)
-                        .sourceOptions(json.json(options))
-                        .build();
-        ApiSourcePO existingSource = apiSourceMapper.lockSource(gateway, code);
-        try {
-            long sourceId;
-            if (existingSource == null) {
-                apiSourceMapper.insertSource(write);
-                sourceId = write.getId();
-            } else {
-                sourceId = existingSource.getId();
-                if (Arrays.equals(existingSource.getContentHash(), hash)
-                        && json.object(existingSource.getSourceOptions()).equals(options)
-                        && existingSource.getSourceName().equals(name)) {
-                    publishOperations(gateway, sourceId, publication.tools(), true);
-                    return;
-                }
-                apiSourceMapper.updateSource(write);
-            }
-            publishOperations(gateway, sourceId, publication.tools(), false);
-        } catch (DuplicateKeyException duplicate) {
-            throw new BizException(
-                    INVALID_SPECIFICATION, "Conflicting publication identifiers", duplicate);
-        }
+    public Optional<StoredSourcePublication> lockSource(String gateway, String code) {
+        return Optional.ofNullable(apiSourceMapper.lockSource(gateway, code))
+                .map(row -> new StoredSourcePublication(
+                        row.getId(), row.getSourceName(), row.getContentHash(),
+                        publicationJson.object(row.getSourceOptions())));
     }
 
-    private void publishOperations(
-            String gateway, long sourceId, List<ToolDefinition> definitions, boolean identical) {
-        var registered =
-                identical
-                        ? sourceOperationMapper.unpublishedOperations(sourceId)
-                        : sourceOperationMapper.operations(sourceId);
-        if (identical && registered.isEmpty()) {
-            return;
-        }
-        var decisions =
-                planner.plan(
-                        definitions, registered, gatewayToolMapper.toolNames(gateway), identical);
-        var targets = identical ? Map.<String, Long>of() : targetsFor(sourceId, definitions);
-        if (!identical) {
+    @Override
+    public long insertSource(SourcePublication source) {
+        var row = sourceRow(source);
+        write(() -> apiSourceMapper.insertSource(row));
+        return row.getId();
+    }
+
+    @Override
+    public void updateSource(SourcePublication source) {
+        write(() -> apiSourceMapper.updateSource(sourceRow(source)));
+    }
+
+    private ApiSourcePO sourceRow(SourcePublication source) {
+        return ApiSourcePO.builder()
+                .gatewayId(source.gateway())
+                .sourceCode(source.code())
+                .sourceName(source.name())
+                .sourceFormat("OPENAPI")
+                .formatVersion(source.formatVersion())
+                .sourceContent(source.content())
+                .contentHash(source.contentHash())
+                .sourceOptions(publicationJson.json(source.options()))
+                .build();
+    }
+
+    @Override
+    public List<RegisteredOperation> registeredOperations(long sourceId, boolean restoreOnly) {
+        return restoreOnly
+                ? sourceOperationMapper.unpublishedOperations(sourceId)
+                : sourceOperationMapper.operations(sourceId);
+    }
+
+    @Override
+    public List<String> toolNames(String gateway) {
+        return gatewayToolMapper.toolNames(gateway);
+    }
+
+    @Override
+    public void saveOperations(
+            String gateway, long sourceId, List<OperationPublication> changes, boolean restoreOnly) {
+        write(() -> writeOperations(gateway, sourceId, changes, restoreOnly));
+    }
+
+    private void writeOperations(
+            String gateway, long sourceId, List<OperationPublication> changes, boolean restoreOnly) {
+        var targets = restoreOnly ? Map.<String, Long>of() : targetsFor(sourceId, changes);
+        if (!restoreOnly) {
             sourceOperationMapper.markAbsent(sourceId);
         }
-        for (var decision : decisions) {
+        for (var decision : changes) {
             var tool = decision.tool();
             var existing = decision.existing();
             long operationId = existing == null ? newId() : existing.operationId();
             var published = toolPOConverter.publishedTool(gateway, operationId, tool);
-            if (!identical) {
+            if (!restoreOnly) {
                 var operation =
                         toolPOConverter.operation(
                                 sourceId, targets.get(tool.request().baseUrl()), operationId, tool);
@@ -160,9 +149,9 @@ public class ApiSourceRepositoryImpl implements ApiSourceRepository {
                             toolPOConverter.bindings(operationId, tool.request().bindings()));
                 }
             }
-            if (decision.newName() != null) {
+            if (decision.newToolName() != null) {
                 published.setToolId(newId());
-                published.setToolName(decision.newName());
+                published.setToolName(decision.newToolName());
                 gatewayToolMapper.insertTool(published);
             } else {
                 gatewayToolMapper.updateTool(published);
@@ -177,13 +166,13 @@ public class ApiSourceRepositoryImpl implements ApiSourceRepository {
         }
     }
 
-    private Map<String, Long> targetsFor(long sourceId, List<ToolDefinition> definitions) {
+    private Map<String, Long> targetsFor(long sourceId, List<OperationPublication> changes) {
         List<HttpTargetPO> existingTargets = httpTargetMapper.targets(sourceId);
         var existingBaseUrls =
                 existingTargets.stream().map(HttpTargetPO::getBaseUrl).collect(Collectors.toSet());
         var missingBaseUrls =
-                definitions.stream()
-                        .map(tool -> tool.request().baseUrl())
+                changes.stream()
+                        .map(decision -> decision.tool().request().baseUrl())
                         .distinct()
                         .filter(url -> !existingBaseUrls.contains(url))
                         .toList();
@@ -207,11 +196,12 @@ public class ApiSourceRepositoryImpl implements ApiSourceRepository {
         return ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE);
     }
 
-    private static byte[] sha256(byte[] bytes) {
+    private static void write(Runnable mutation) {
         try {
-            return MessageDigest.getInstance("SHA-256").digest(bytes);
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException(e);
+            mutation.run();
+        } catch (DuplicateKeyException duplicate) {
+            throw new BizException(
+                    INVALID_SPECIFICATION, "Conflicting publication identifiers", duplicate);
         }
     }
 }

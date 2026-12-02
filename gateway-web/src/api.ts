@@ -60,17 +60,17 @@ export interface RateLimitDefaults {
   keyPerHour: number
 }
 
-export interface AiDebugConfig {
+export interface ChatConfig {
   model: string
   ready: boolean
 }
 
-export interface AiDebugMessage {
+export interface ChatMessage {
   role: 'user' | 'assistant'
   text: string
 }
 
-export interface AiDebugCall {
+export interface ChatCall {
   tool: string
   arguments: string
   result: string
@@ -79,9 +79,9 @@ export interface AiDebugCall {
   elapsedMs: number
 }
 
-export interface AiDebugTurn {
+export interface ChatTurn {
   reply: string
-  calls: AiDebugCall[]
+  calls: ChatCall[]
   error: string | null
 }
 
@@ -170,10 +170,10 @@ export const api = {
     request<{ gatewayId: string }>('/gateways', json('POST', config)),
   updateGateway: (gateway: Gateway) =>
     request<void>(gatewayPath(gateway.gatewayId), json('PUT', gateway)),
-  aiDebugConfig: (gateway: string, signal?: AbortSignal) =>
-    request<AiDebugConfig>(gatewayPath(gateway) + '/ai-debug', { signal }),
-  aiDebugChat: (gateway: string, mcpApiKey: string, messages: AiDebugMessage[], signal?: AbortSignal) =>
-    request<AiDebugTurn>(gatewayPath(gateway) + '/ai-debug', {
+  chatConfig: (gateway: string, signal?: AbortSignal) =>
+    request<ChatConfig>(gatewayPath(gateway) + '/ai-debug', { signal }),
+  chat: (gateway: string, mcpApiKey: string, messages: ChatMessage[], signal?: AbortSignal) =>
+    request<ChatTurn>(gatewayPath(gateway) + '/ai-debug', {
       ...json('POST', { mcpApiKey, messages }),
       signal,
     }),

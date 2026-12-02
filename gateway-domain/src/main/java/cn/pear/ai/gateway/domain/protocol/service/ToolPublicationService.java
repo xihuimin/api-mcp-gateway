@@ -1,35 +1,91 @@
 package cn.pear.ai.gateway.domain.protocol.service;
 
+import cn.pear.ai.gateway.domain.protocol.adapter.repository.ApiSourceRepository;
+import cn.pear.ai.gateway.domain.protocol.model.aggregate.OpenApiPublication;
 import cn.pear.ai.gateway.domain.protocol.model.valobj.OperationPublication;
 import cn.pear.ai.gateway.domain.protocol.model.valobj.OperationRoute;
 import cn.pear.ai.gateway.domain.protocol.model.valobj.RegisteredOperation;
+import cn.pear.ai.gateway.domain.protocol.model.valobj.SourcePublication;
 import cn.pear.ai.gateway.domain.protocol.model.valobj.ToolDefinition;
 import cn.pear.ai.gateway.domain.protocol.policy.ToolNameAllocator;
 
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
 public final class ToolPublicationService {
-    public List<OperationPublication> plan(
-            List<ToolDefinition> tools,
-            List<RegisteredOperation> operations,
-            List<String> reserved,
-            boolean identical) {
-        Map<OperationRoute, RegisteredOperation> existing = new HashMap<>();
-        operations.forEach(op -> existing.put(new OperationRoute(op.method(), op.path()), op));
-        var names = new ToolNameAllocator(reserved);
-        List<OperationPublication> result = new ArrayList<>();
-        for (var tool : tools) {
+    private final ApiSourceRepository apiSourceRepository;
+
+    public ToolPublicationService(ApiSourceRepository apiSourceRepository) {
+        this.apiSourceRepository = apiSourceRepository;
+    }
+
+    public void publish(
+            String gateway, String code, String name, byte[] content, String baseUrl,
+            OpenApiPublication publication) {
+        Map<String, Object> options = new HashMap<>();
+        if (baseUrl != null) {
+            options.put("baseUrl", baseUrl);
+        } else if (publication.fallbackBaseUrl() != null) {
+            options.put("fallbackBaseUrl", publication.fallbackBaseUrl());
+        }
+        byte[] hash = sha256(content);
+        var write = new SourcePublication(
+                gateway, code, name, publication.formatVersion(), content, hash, options);
+        var existing = apiSourceRepository.lockSource(gateway, code);
+        long sourceId;
+        boolean restoreOnly = false;
+        if (existing.isEmpty()) {
+            sourceId = apiSourceRepository.insertSource(write);
+        } else {
+            var source = existing.orElseThrow();
+            sourceId = source.sourceId();
+            restoreOnly = Arrays.equals(source.contentHash(), hash)
+                    && source.options().equals(options)
+                    && source.name().equals(name);
+            if (!restoreOnly) {
+                apiSourceRepository.updateSource(write);
+            }
+        }
+
+        var stored = apiSourceRepository.registeredOperations(sourceId, restoreOnly);
+        if (restoreOnly && stored.isEmpty()) {
+            return;
+        }
+        var changes = plan(publication.tools(), stored, apiSourceRepository.toolNames(gateway), restoreOnly);
+        apiSourceRepository.saveOperations(gateway, sourceId, changes, restoreOnly);
+    }
+
+    private static byte[] sha256(byte[] bytes) {
+        try {
+            return MessageDigest.getInstance("SHA-256").digest(bytes);
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private List<OperationPublication> plan(
+            List<ToolDefinition> definitions,
+            List<RegisteredOperation> stored,
+            List<String> occupiedNames,
+            boolean restoreOnly) {
+        Map<OperationRoute, RegisteredOperation> routes = new HashMap<>();
+        stored.forEach(operation -> routes.put(new OperationRoute(operation.method(), operation.path()), operation));
+        var names = new ToolNameAllocator(occupiedNames);
+        List<OperationPublication> changes = new ArrayList<>();
+        for (var tool : definitions) {
             var request = tool.request();
-            var old = existing.get(new OperationRoute(request.method(), request.path()));
-            if (identical && (old == null || old.toolId() != null)) {
+            var previous = routes.get(new OperationRoute(request.method(), request.path()));
+            if (restoreOnly && (previous == null || previous.toolId() != null)) {
                 continue;
             }
-            String name = old == null || old.toolId() == null ? names.reserve(tool.name()) : null;
-            result.add(new OperationPublication(tool, old, name));
+            String newToolName = previous == null || previous.toolId() == null ? names.reserve(tool.name()) : null;
+            changes.add(new OperationPublication(tool, previous, newToolName));
         }
-        return List.copyOf(result);
+        return List.copyOf(changes);
     }
 }

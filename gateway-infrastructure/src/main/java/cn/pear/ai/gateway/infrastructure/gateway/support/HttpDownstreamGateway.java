@@ -8,12 +8,11 @@ import cn.pear.ai.gateway.domain.support.model.valobj.DownstreamFailureCodeEnum;
 import cn.pear.ai.gateway.domain.support.model.valobj.DownstreamResult;
 import cn.pear.ai.gateway.infrastructure.config.support.DownstreamProperties;
 
+import lombok.extern.slf4j.Slf4j;
+
 import io.github.resilience4j.core.IntervalFunction;
 import io.github.resilience4j.retry.Retry;
 import io.github.resilience4j.retry.RetryConfig;
-
-import lombok.extern.slf4j.Slf4j;
-
 import org.springframework.core.NestedExceptionUtils;
 import org.springframework.stereotype.Component;
 
@@ -35,6 +34,7 @@ import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ExecutionException;
@@ -61,56 +61,40 @@ public class HttpDownstreamGateway implements DownstreamHttpPort {
             DownstreamCircuitBreaker downstreamCircuitBreaker) {
         this.defaultCallOptions = downstreamProperties.callOptions();
         this.downstreamCircuitBreaker = downstreamCircuitBreaker;
-        client = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build();
+        client =
+                HttpClient.newBuilder()
+                        .followRedirects(HttpClient.Redirect.NEVER)
+                        .build();
     }
 
     @Override
-    public DownstreamResult send(
-            long sourceId, BoundHttpRequest bound) {
-        var options = defaultCallOptions.forOperation(bound.method(), bound.callOptions());
-        var builder =
-                HttpRequest.newBuilder(bound.uri()).timeout(Duration.ofMillis(options.timeoutMs()));
-        bound.headers()
-                .forEach((name, values) -> values.forEach(value -> builder.header(name, value)));
-        if (bound.body() != null) {
-            builder.header("Content-Type", "application/json");
+    public DownstreamResult send(long sourceId, BoundHttpRequest bound, Map<String, Object> overrides) {
+        DownstreamCallOptions options = defaultCallOptions.forOperation(bound.method(), overrides);
+        HttpRequest.Builder builder = HttpRequest.newBuilder(bound.uri()).timeout(Duration.ofMillis(options.timeoutMs()));
+        for (Map.Entry<String, String> header : bound.headers()) {
+            builder.header(header.getKey(), header.getValue());
         }
-        HttpRequest request =
-                builder.method(
-                                bound.method(),
-                                bound.body() == null
-                                        ? HttpRequest.BodyPublishers.noBody()
-                                        : HttpRequest.BodyPublishers.ofString(bound.body()))
-                        .build();
+        HttpRequest.BodyPublisher payload = bound.body() == null
+                ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(bound.body());
+        HttpRequest request = builder.method(bound.method(), payload).build();
         return downstreamCircuitBreaker.execute(sourceId, () -> sendWithRetry(bound, request, options));
     }
 
     private DownstreamResult sendWithRetry(
-            BoundHttpRequest bound,
-            HttpRequest request,
-            DownstreamCallOptions options) {
+            BoundHttpRequest bound, HttpRequest request, DownstreamCallOptions options) {
         if (options.retryCount() == 0) {
             return send(bound, request);
         }
-        IntervalFunction backoff =
-                options.retryBackoffMs() == 0
-                        ? attempt -> 0L
-                        : IntervalFunction.ofExponentialBackoff(options.retryBackoffMs(), 2);
-        RetryConfig retryConfig =
-                RetryConfig.<DownstreamResult>custom()
-                        .maxAttempts(options.retryCount() + 1)
-                        .intervalFunction(backoff)
-                        .retryOnResult(
-                                result ->
-                                        result.error()
-                                                && result.failure().retryable()
-                                                && result.failure().code()
-                                                        != DownstreamFailureCodeEnum
-                                                                .DOWNSTREAM_RATE_LIMITED)
-                        .build();
+        IntervalFunction backoff = options.retryBackoffMs() == 0
+                ? attempt -> 0L : IntervalFunction.ofExponentialBackoff(options.retryBackoffMs(), 2);
+        RetryConfig retryConfig = RetryConfig.<DownstreamResult>custom()
+                .maxAttempts(options.retryCount() + 1)
+                .intervalFunction(backoff)
+                .retryOnResult(result -> result.error() && result.failure().retryable()
+                        && result.failure().code() != DownstreamFailureCodeEnum.DOWNSTREAM_RATE_LIMITED)
+                .build();
         // 由调用线程等待退避，保留中断语义，无需为重试引入另一组执行线程。
-        Retry.AsyncContext<DownstreamResult> retry =
-                Retry.of("downstream-http", retryConfig).asyncContext();
+        Retry.AsyncContext<DownstreamResult> retry = Retry.of("downstream-http", retryConfig).asyncContext();
         while (true) {
             DownstreamResult result = send(bound, request);
             long waitMs = retry.onResult(result);
@@ -118,11 +102,8 @@ public class HttpDownstreamGateway implements DownstreamHttpPort {
                 retry.onComplete();
                 return result;
             }
-            log.debug(
-                    "Retrying downstream HTTP request: code={}, status={}, waitMs={}",
-                    result.failure().code(),
-                    result.httpStatus(),
-                    waitMs);
+            log.debug("Retrying downstream HTTP request: code={}, status={}, waitMs={}",
+                    result.failure().code(), result.httpStatus(), waitMs);
             try {
                 Thread.sleep(waitMs);
             } catch (InterruptedException interrupted) {
@@ -131,80 +112,49 @@ public class HttpDownstreamGateway implements DownstreamHttpPort {
         }
     }
 
-    private DownstreamResult send(
-            BoundHttpRequest bound, HttpRequest request) {
+    private DownstreamResult send(BoundHttpRequest bound, HttpRequest request) {
         long timeoutMs = request.timeout().orElseThrow().toMillis();
         boolean retryableMethod = DownstreamCallOptions.isRetryableMethod(bound.method());
-        HttpResponse.BodyHandler<ResponseBody> bodyHandler =
-                info -> {
-                    int status = info.statusCode();
-                    // 仅在已发布 JSON body 的工具收到 Problem Details 时读取可选的字段定位信息。
-                    boolean retainBody =
-                            status < 300
-                                    || (bound.invalidFields() != null
-                                            && DownstreamFailureCodeEnum.forHttpStatus(status)
-                                                    == DownstreamFailureCodeEnum
-                                                            .DOWNSTREAM_INVALID_INPUT
-                                            && info.headers()
-                                                    .firstValue("Content-Type")
-                                                    .orElse("")
-                                                    .split(";", 2)[0]
-                                                    .trim()
-                                                    .equalsIgnoreCase("application/problem+json"));
-                    return new LimitedBody(retainBody);
-                };
-        var pending = client.sendAsync(request, bodyHandler);
+        HttpResponse.BodyHandler<ResponseBody> bodyHandler = info -> {
+            int status = info.statusCode();
+            // 仅在已发布 JSON body 的工具收到 Problem Details 时读取可选的字段定位信息。
+            boolean retainBody = status < 300 || (bound.invalidFields() != null
+                    && DownstreamFailureCodeEnum.forHttpStatus(status)
+                            == DownstreamFailureCodeEnum.DOWNSTREAM_INVALID_INPUT
+                    && info.headers().firstValue("Content-Type").orElse("").split(";", 2)[0]
+                            .trim().equalsIgnoreCase("application/problem+json"));
+            return new LimitedBody(retainBody);
+        };
+        CompletableFuture<HttpResponse<ResponseBody>> pending = client.sendAsync(request, bodyHandler);
         try {
             // HttpRequest 的超时和 Future 等待共用单次预算，后者覆盖读取响应体。
-            var response = pending.get(timeoutMs, TimeUnit.MILLISECONDS);
+            HttpResponse<ResponseBody> response = pending.get(timeoutMs, TimeUnit.MILLISECONDS);
             int status = response.statusCode();
             ResponseBody body = response.body();
             if (status >= 200 && status < 300) {
                 return new DownstreamResult(body.text(), status, null);
             }
-            List<String> invalidFields =
-                    bound.invalidFields() != null && !body.truncated() && body.bytes().length > 0
-                            ? bound.invalidFields().apply(body.bytes())
-                            : List.of();
-            boolean retryable =
-                    retryableMethod
-                            && (status == 429 || status == 500 || status >= 502 && status <= 504);
-            Long retryAfter =
-                    status == 429 || status == 503
-                            ? response.headers()
-                                    .firstValue("Retry-After")
-                                    .map(HttpDownstreamGateway::retryAfterSeconds)
-                                    .orElse(null)
-                            : null;
-            return new DownstreamResult(
-                    null,
-                    status,
-                    new DownstreamFailure(
-                            DownstreamFailureCodeEnum.forHttpStatus(status),
-                            retryable,
-                            null,
-                            retryAfter,
-                            invalidFields));
+            List<String> invalidFields = bound.invalidFields() != null && !body.truncated() && body.bytes().length > 0
+                    ? bound.invalidFields().apply(body.bytes())
+                    : List.of();
+            boolean retryable = retryableMethod && (status == 429 || status == 500 || status >= 502 && status <= 504);
+            Long retryAfter = status == 429 || status == 503
+                    ? response.headers().firstValue("Retry-After")
+                            .map(HttpDownstreamGateway::retryAfterSeconds).orElse(null)
+                    : null;
+            return new DownstreamResult(null, status, new DownstreamFailure(
+                    DownstreamFailureCodeEnum.forHttpStatus(status), retryable, null, retryAfter, invalidFields));
         } catch (ExecutionException | TimeoutException failure) {
             pending.cancel(true);
             Throwable failureCause = NestedExceptionUtils.getMostSpecificCause(failure);
-            log.warn(
-                    "Downstream request failed: cause={}, timeoutMs={}",
-                    failureCause.getClass().getSimpleName(),
-                    timeoutMs);
+            log.warn("Downstream request failed: cause={}, timeoutMs={}",
+                    failureCause.getClass().getSimpleName(), timeoutMs);
             DownstreamFailureCodeEnum code = requestFailureCode(failure);
             boolean timedOut = code == DownstreamFailureCodeEnum.DOWNSTREAM_TIMEOUT;
-            boolean retryable =
-                    retryableMethod
-                            && (timedOut
-                                    || code
-                                            == DownstreamFailureCodeEnum
-                                                    .DOWNSTREAM_CONNECTION_FAILED);
-            return new DownstreamResult(
-                    null,
-                    null,
-                    new DownstreamFailure(
-                            code, retryable, timedOut ? timeoutMs : null, null, List.of()));
+            boolean retryable = retryableMethod
+                    && (timedOut || code == DownstreamFailureCodeEnum.DOWNSTREAM_CONNECTION_FAILED);
+            return new DownstreamResult(null, null, new DownstreamFailure(
+                    code, retryable, timedOut ? timeoutMs : null, null, List.of()));
         } catch (InterruptedException interrupted) {
             pending.cancel(true);
             return interruptedRequest();
@@ -214,26 +164,16 @@ public class HttpDownstreamGateway implements DownstreamHttpPort {
     private static DownstreamResult interruptedRequest() {
         Thread.currentThread().interrupt();
         log.warn("Downstream request interrupted");
-        return new DownstreamResult(
-                null,
-                null,
-                new DownstreamFailure(
-                        DownstreamFailureCodeEnum.DOWNSTREAM_INTERRUPTED,
-                        false,
-                        null,
-                        null,
-                        List.of()));
+        return new DownstreamResult(null, null, new DownstreamFailure(
+                DownstreamFailureCodeEnum.DOWNSTREAM_INTERRUPTED, false, null, null, List.of()));
     }
 
     private static DownstreamFailureCodeEnum requestFailureCode(Throwable failure) {
-        for (Throwable cause = failure;
-                cause != null && cause.getCause() != cause;
-                cause = cause.getCause()) {
+        for (Throwable cause = failure; cause != null && cause.getCause() != cause; cause = cause.getCause()) {
             if (cause instanceof TimeoutException || cause instanceof HttpTimeoutException) {
                 return DownstreamFailureCodeEnum.DOWNSTREAM_TIMEOUT;
             }
-            if (cause instanceof ConnectException
-                    || cause instanceof UnknownHostException
+            if (cause instanceof ConnectException || cause instanceof UnknownHostException
                     || cause instanceof UnresolvedAddressException) {
                 return DownstreamFailureCodeEnum.DOWNSTREAM_CONNECTION_FAILED;
             }
@@ -247,9 +187,7 @@ public class HttpDownstreamGateway implements DownstreamHttpPort {
             if (header.matches("[0-9]+")) {
                 return Long.parseLong(header);
             }
-            long retryAt =
-                    ZonedDateTime.parse(header, DateTimeFormatter.RFC_1123_DATE_TIME)
-                            .toEpochSecond();
+            long retryAt = ZonedDateTime.parse(header, DateTimeFormatter.RFC_1123_DATE_TIME).toEpochSecond();
             return Math.max(0L, retryAt - Instant.now().getEpochSecond());
         } catch (NumberFormatException | DateTimeParseException ignored) {
             return null;
@@ -307,7 +245,7 @@ public class HttpDownstreamGateway implements DownstreamHttpPort {
 
         @Override
         public void onNext(List<ByteBuffer> chunks) {
-            for (var chunk : chunks) {
+            for (ByteBuffer chunk : chunks) {
                 int length = Math.min(chunk.remaining(), MAX_BYTES - received);
                 received += length;
                 if (retainBody) {

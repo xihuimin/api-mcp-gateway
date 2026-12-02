@@ -43,7 +43,7 @@ public class GatewayManagementService {
         return gatewayRepository.gateways(userId);
     }
 
-    public String createGateway(
+    public String create(
             long userId,
             String name,
             String description,
@@ -57,7 +57,7 @@ public class GatewayManagementService {
         return gatewayId;
     }
 
-    public void updateGateway(long userId, GatewayConfiguration gateway) {
+    public void update(long userId, GatewayConfiguration gateway) {
         requireOwner(userId, gateway.gatewayId());
         if (!gatewayRepository.updateGateway(userId, gateway)) {
             throw new BizException(CONFLICT);

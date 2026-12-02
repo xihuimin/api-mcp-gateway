@@ -1,13 +1,13 @@
 package cn.pear.ai.gateway.application.protocol.service.impl;
 
-import cn.pear.ai.gateway.application.access.service.AccessAppService;
 import cn.pear.ai.gateway.application.protocol.command.ImportOpenApiCommand;
 import cn.pear.ai.gateway.application.protocol.command.ImportOpenApiUrlCommand;
 import cn.pear.ai.gateway.application.protocol.service.OpenApiImportAppService;
 import cn.pear.ai.gateway.application.protocol.service.ToolRegistrationAppService;
-import cn.pear.ai.gateway.application.support.logging.LogIdentifiers;
-import cn.pear.ai.gateway.domain.protocol.adapter.port.OpenApiDocumentReader;
+import cn.pear.ai.gateway.domain.access.service.GatewayManagementService;
+import cn.pear.ai.gateway.domain.protocol.service.OpenApiMappingService;
 import cn.pear.ai.gateway.domain.support.adapter.port.OpenApiSourceGateway;
+import cn.pear.ai.gateway.domain.support.policy.LogIdentifier;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -21,20 +21,20 @@ import java.util.concurrent.TimeUnit;
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 @Slf4j
 public class OpenApiImportAppServiceImpl implements OpenApiImportAppService {
-    private final AccessAppService accessAppService;
-    private final OpenApiDocumentReader openApiDocumentReader;
-    private final ToolRegistrationAppService toolRegistrationAppService;
+    private final GatewayManagementService gatewayManagementService;
     private final OpenApiSourceGateway openApiSourceGateway;
+    private final OpenApiMappingService openApiMappingService;
+    private final ToolRegistrationAppService toolRegistrationAppService;
 
     public OpenApiImportAppServiceImpl(
-            AccessAppService accessAppService,
-            OpenApiDocumentReader openApiDocumentReader,
-            ToolRegistrationAppService toolRegistrationAppService,
-            OpenApiSourceGateway openApiSourceGateway) {
-        this.accessAppService = accessAppService;
-        this.openApiDocumentReader = openApiDocumentReader;
-        this.toolRegistrationAppService = toolRegistrationAppService;
+            GatewayManagementService gatewayManagementService,
+            OpenApiSourceGateway openApiSourceGateway,
+            OpenApiMappingService openApiMappingService,
+            ToolRegistrationAppService toolRegistrationAppService) {
+        this.gatewayManagementService = gatewayManagementService;
         this.openApiSourceGateway = openApiSourceGateway;
+        this.openApiMappingService = openApiMappingService;
+        this.toolRegistrationAppService = toolRegistrationAppService;
     }
 
     /**
@@ -43,14 +43,16 @@ public class OpenApiImportAppServiceImpl implements OpenApiImportAppService {
      * @param command 当前用例的输入命令
      * @return 本次发布的操作数
      */
+    @Override
     public int importOpenApi(ImportOpenApiCommand command) {
-        accessAppService.requireOwner(command.userId(), command.gateway());
+        gatewayManagementService.requireOwner(command.userId(), command.gateway());
         return publishOpenApi(command);
     }
 
     /** 获取远程规范后使用同一发布流程。 */
+    @Override
     public int importOpenApiFromUrl(ImportOpenApiUrlCommand command) {
-        accessAppService.requireOwner(command.userId(), command.gateway());
+        gatewayManagementService.requireOwner(command.userId(), command.gateway());
         byte[] specification = openApiSourceGateway.fetch(command.url());
         return publishOpenApi(
                 new ImportOpenApiCommand(
@@ -64,15 +66,15 @@ public class OpenApiImportAppServiceImpl implements OpenApiImportAppService {
 
     private int publishOpenApi(ImportOpenApiCommand command) {
         long started = System.nanoTime();
-        String gateway = LogIdentifiers.safe(command.gateway());
-        String sourceCode = LogIdentifiers.safe(command.code());
+        String gateway = LogIdentifier.safe(command.gateway());
+        String sourceCode = LogIdentifier.safe(command.code());
         log.info(
                 "OpenAPI import started: gateway={}, sourceCode={}, userId={}",
                 gateway,
                 sourceCode,
                 command.userId());
         var publication =
-                openApiDocumentReader.parse(
+                openApiMappingService.parse(
                         command.specification(), command.baseUrl());
         long parsed = System.nanoTime();
         toolRegistrationAppService.publish(command, publication);

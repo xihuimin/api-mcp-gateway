@@ -1,23 +1,14 @@
 package cn.pear.ai.gateway.infrastructure.gateway.mcp;
 
-import static cn.pear.ai.gateway.domain.mcp.constant.McpProtocolConstants.CALL_TOOL_METHOD;
-import static cn.pear.ai.gateway.domain.mcp.constant.McpProtocolConstants.INITIALIZE_METHOD;
-import static cn.pear.ai.gateway.domain.mcp.constant.McpProtocolConstants.JSON_RPC_VERSION;
-import static cn.pear.ai.gateway.domain.mcp.constant.McpProtocolConstants.LIST_TOOLS_METHOD;
-import static cn.pear.ai.gateway.domain.mcp.constant.McpProtocolConstants.MCP_PROTOCOL_VERSION;
-import static cn.pear.ai.gateway.domain.mcp.constant.McpProtocolConstants.MCP_SESSION_ID_HEADER;
-import static cn.pear.ai.gateway.domain.support.constant.BizErrorCodeEnum.AI_MCP_KEY_REJECTED;
-import static cn.pear.ai.gateway.domain.support.constant.BizErrorCodeEnum.AI_MCP_REQUEST_FAILED;
-import static cn.pear.ai.gateway.domain.support.constant.BizErrorCodeEnum.INVALID_MCP_RESPONSE;
-import static cn.pear.ai.gateway.domain.support.constant.BizErrorCodeEnum.INVALID_TOOL_ARGUMENTS;
-
 import cn.pear.ai.gateway.domain.mcp.adapter.port.McpSyncClient;
+import cn.pear.ai.gateway.domain.mcp.constant.McpProtocolConstants;
 import cn.pear.ai.gateway.domain.mcp.model.valobj.McpCallResult;
 import cn.pear.ai.gateway.domain.mcp.model.valobj.McpTool;
+import cn.pear.ai.gateway.domain.support.constant.BizErrorCodeEnum;
 import cn.pear.ai.gateway.domain.support.exception.BizException;
-import cn.pear.ai.gateway.infrastructure.config.mcp.McpClientEndpoint;
 import cn.pear.ai.gateway.infrastructure.config.mcp.McpTransportProperties;
-import cn.pear.ai.gateway.infrastructure.gateway.DebugHttpClient;
+import cn.pear.ai.gateway.infrastructure.config.support.ChatProperties;
+import cn.pear.ai.gateway.infrastructure.gateway.support.ai.ChatHttp;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
@@ -46,22 +37,22 @@ import java.util.Map;
 @Component
 public class HttpMcpSyncClient implements McpSyncClient {
     private static final TypeReference<Map<String, Object>> SCHEMA = new TypeReference<>() {};
-    private final DebugHttpClient chatHttpClient;
+    private final ChatHttp chatHttp;
     private final ObjectMapper objectMapper;
     private final Environment environment;
     private final String baseUrl;
     private final String endpoint;
 
     public HttpMcpSyncClient(
-            DebugHttpClient chatHttpClient,
+            ChatHttp chatHttp,
             ObjectMapper objectMapper,
             Environment environment,
-            McpClientEndpoint mcpClientEndpoint,
+            ChatProperties chatProperties,
             McpTransportProperties mcpTransportProperties) {
-        this.chatHttpClient = chatHttpClient;
+        this.chatHttp = chatHttp;
         this.objectMapper = objectMapper;
         this.environment = environment;
-        this.baseUrl = mcpClientEndpoint.getMcpBaseUrl().strip().replaceAll("/+$", "");
+        this.baseUrl = chatProperties.getMcpBaseUrl().strip().replaceAll("/+$", "");
         this.endpoint = mcpTransportProperties.endpoint().replaceAll("/+$", "");
     }
 
@@ -96,14 +87,14 @@ public class HttpMcpSyncClient implements McpSyncClient {
         }
 
         void initialize() {
-            var response = send(INITIALIZE_METHOD, Map.of("protocolVersion", MCP_PROTOCOL_VERSION,
+            var response = send(McpProtocolConstants.INITIALIZE_METHOD, Map.of("protocolVersion", McpProtocolConstants.MCP_PROTOCOL_VERSION,
                     "capabilities", Map.of(), "clientInfo", Map.of("name", "Gateway Debug", "version", "1.0")), true);
-            sessionId = response.headers().firstValue(MCP_SESSION_ID_HEADER).orElse(null);
+            sessionId = response.headers().firstValue(McpProtocolConstants.MCP_SESSION_ID_HEADER).orElse(null);
             try {
                 if (sessionId == null || sessionId.isBlank() || !read(response).path("result").isObject()) {
                     throw failure("MCP 初始化未返回有效会话。");
                 }
-                var initialized = send("notifications/initialized", Map.of(), false);
+                var initialized = send(McpProtocolConstants.NOTIFICATIONS_METHOD, Map.of(), false);
                 if (initialized.statusCode() != 202) {
                     throw failure("MCP 网关未接受初始化通知。");
                 }
@@ -117,7 +108,7 @@ public class HttpMcpSyncClient implements McpSyncClient {
 
         @Override
         public List<McpTool> tools() {
-            var response = send(LIST_TOOLS_METHOD, Map.of(), true);
+            var response = send(McpProtocolConstants.LIST_TOOLS_METHOD, Map.of(), true);
             JsonNode entries = read(response).path("result").path("tools");
             if (!entries.isArray()) {
                 throw failure("MCP 网关未返回有效的工具列表。");
@@ -146,7 +137,7 @@ public class HttpMcpSyncClient implements McpSyncClient {
                 return invalidArguments();
             }
             try {
-                var response = send(CALL_TOOL_METHOD, Map.of("name", name, "arguments", args), true);
+                var response = send(McpProtocolConstants.CALL_TOOL_METHOD, Map.of("name", name, "arguments", args), true);
                 JsonNode reply = read(response);
                 if (reply.path("error").isObject()) {
                     JsonNode error = reply.path("error");
@@ -157,7 +148,7 @@ public class HttpMcpSyncClient implements McpSyncClient {
                 JsonNode content = result.path("content");
                 if (!content.isArray()) {
                     return new McpCallResult(
-                            INVALID_MCP_RESPONSE.defaultMessage(), true, INVALID_MCP_RESPONSE.code());
+                            BizErrorCodeEnum.INVALID_MCP_RESPONSE.defaultMessage(), true, BizErrorCodeEnum.INVALID_MCP_RESPONSE.code());
                 }
                 String text = content.size() == 1 && content.get(0).path("text").isTextual()
                         ? content.get(0).path("text").asText() : content.toString();
@@ -175,8 +166,8 @@ public class HttpMcpSyncClient implements McpSyncClient {
         public void close() {
             if (sessionId != null) {
                 try {
-                    chatHttpClient.send(request(Duration.ofSeconds(3)).DELETE().build(),
-                            AI_MCP_REQUEST_FAILED, "无法关闭 MCP 会话。");
+                    chatHttp.send(request(Duration.ofSeconds(3)).DELETE().build(),
+                            BizErrorCodeEnum.AI_MCP_REQUEST_FAILED, "无法关闭 MCP 会话。");
                 } catch (BizException unavailable) {
                     if (!unavailable.errorCode().isChatFailure()) {
                         throw unavailable;
@@ -191,27 +182,27 @@ public class HttpMcpSyncClient implements McpSyncClient {
                     .header("Authorization", "Bearer " + key)
                     .header("Accept", "application/json, text/event-stream");
             if (sessionId != null) {
-                builder.header(MCP_SESSION_ID_HEADER, sessionId);
+                builder.header(McpProtocolConstants.MCP_SESSION_ID_HEADER, sessionId);
             }
             return builder;
         }
 
         private HttpResponse<String> send(String method, Map<String, ?> params, boolean request) {
-            ObjectNode message = objectMapper.createObjectNode().put("jsonrpc", JSON_RPC_VERSION).put("method", method);
+            ObjectNode message = objectMapper.createObjectNode().put("jsonrpc", McpProtocolConstants.JSON_RPC_VERSION).put("method", method);
             if (request) {
                 message.put("id", ++requestId);
             }
             if (!params.isEmpty()) {
                 message.set("params", objectMapper.valueToTree(params));
             }
-            var response = chatHttpClient.send(
+            var response = chatHttp.send(
                     request(Duration.ofSeconds(30))
                             .header("Content-Type", "application/json")
                             .POST(HttpRequest.BodyPublishers.ofString(message.toString())).build(),
-                    AI_MCP_REQUEST_FAILED, AI_MCP_REQUEST_FAILED.defaultMessage());
+                    BizErrorCodeEnum.AI_MCP_REQUEST_FAILED, BizErrorCodeEnum.AI_MCP_REQUEST_FAILED.defaultMessage());
             int status = response.statusCode();
             if (status == 401 || status == 403) {
-                throw new BizException(AI_MCP_KEY_REJECTED);
+                throw new BizException(BizErrorCodeEnum.AI_MCP_KEY_REJECTED);
             }
             if (status < 200 || status >= 300) {
                 throw failure("MCP 网关返回 HTTP " + status + "。");
@@ -230,8 +221,8 @@ public class HttpMcpSyncClient implements McpSyncClient {
                     }
                     if (line.isEmpty() && !data.isEmpty()) {
                         // POST 可能附带通知。只取与本次请求 ID 匹配的响应。
-                        JsonNode event = chatHttpClient.jsonBody(
-                                data.toString(), AI_MCP_REQUEST_FAILED, invalidJson);
+                        JsonNode event = chatHttp.jsonBody(
+                                data.toString(), BizErrorCodeEnum.AI_MCP_REQUEST_FAILED, invalidJson);
                         JsonNode reply = matchingReply(event);
                         if (reply != null) {
                             return reply;
@@ -241,7 +232,7 @@ public class HttpMcpSyncClient implements McpSyncClient {
                 }
             } else {
                 JsonNode reply = matchingReply(
-                        chatHttpClient.jsonBody(response.body(), AI_MCP_REQUEST_FAILED, invalidJson));
+                        chatHttp.jsonBody(response.body(), BizErrorCodeEnum.AI_MCP_REQUEST_FAILED, invalidJson));
                 if (reply != null) {
                     return reply;
                 }
@@ -250,15 +241,10 @@ public class HttpMcpSyncClient implements McpSyncClient {
         }
 
         private JsonNode matchingReply(JsonNode message) {
-            if (message == null) {
-                return null;
-            }
-            Iterable<JsonNode> entries = message.isArray() ? message : List.of(message);
-            for (JsonNode entry : entries) {
-                JsonNode id = entry.path("id");
-                if (JSON_RPC_VERSION.equals(entry.path("jsonrpc").textValue())
-                        && id.isIntegralNumber() && id.canConvertToInt() && id.asInt() == requestId) {
-                    return entry;
+            if (message != null && message.isObject() && McpProtocolConstants.JSON_RPC_VERSION.equals(message.path("jsonrpc").textValue())) {
+                JsonNode id = message.path("id");
+                if (id.isIntegralNumber() && id.canConvertToInt() && id.intValue() == requestId) {
+                    return message;
                 }
             }
             return null;
@@ -276,10 +262,10 @@ public class HttpMcpSyncClient implements McpSyncClient {
 
     private static McpCallResult invalidArguments() {
         return new McpCallResult(
-                INVALID_TOOL_ARGUMENTS.defaultMessage(), true, INVALID_TOOL_ARGUMENTS.code());
+                BizErrorCodeEnum.INVALID_TOOL_ARGUMENTS.defaultMessage(), true, BizErrorCodeEnum.INVALID_TOOL_ARGUMENTS.code());
     }
 
     private static BizException failure(String message) {
-        return new BizException(AI_MCP_REQUEST_FAILED, message);
+        return new BizException(BizErrorCodeEnum.AI_MCP_REQUEST_FAILED, message);
     }
 }

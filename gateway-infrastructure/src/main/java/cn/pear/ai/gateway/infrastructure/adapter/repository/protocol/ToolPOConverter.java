@@ -15,10 +15,10 @@ import java.util.stream.IntStream;
 
 @Component
 public class ToolPOConverter {
-    private final PublicationJson json;
+    private final PublicationJson publicationJson;
 
-    public ToolPOConverter(PublicationJson json) {
-        this.json = json;
+    public ToolPOConverter(PublicationJson publicationJson) {
+        this.publicationJson = publicationJson;
     }
 
     public SourceOperationPO operation(
@@ -32,7 +32,7 @@ public class ToolPOConverter {
                 .callOptions(
                         tool.request().callOptions().isEmpty()
                                 ? null
-                                : json.json(tool.request().callOptions()))
+                                : publicationJson.json(tool.request().callOptions()))
                 .build();
     }
 
@@ -42,7 +42,7 @@ public class ToolPOConverter {
                 .operationId(operationId)
                 .toolName(tool.name())
                 .toolDescription(tool.description())
-                .inputSchema(json.json(tool.request().inputSchema()))
+                .inputSchema(publicationJson.json(tool.request().inputSchema()))
                 .build();
     }
 
@@ -68,7 +68,7 @@ public class ToolPOConverter {
                                         .argumentPath(binding.argumentPath())
                                         .location(binding.location().name())
                                         .destination(binding.destination())
-                                        .serialization(json.bindingJson(binding.serialization()))
+                                        .serialization(publicationJson.serialization(binding.serialization()))
                                         .build())
                 .toList();
     }

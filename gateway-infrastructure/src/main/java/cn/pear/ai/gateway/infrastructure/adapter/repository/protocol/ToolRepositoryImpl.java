@@ -24,7 +24,7 @@ import java.util.Optional;
 @RequiredArgsConstructor
 public class ToolRepositoryImpl implements ToolRepository {
     private final GatewayToolMapper gatewayToolMapper;
-    private final PublicationJson json;
+    private final PublicationJson publicationJson;
 
     @Override
     public List<ToolSummary> tools(String gateway) {
@@ -50,7 +50,7 @@ public class ToolRepositoryImpl implements ToolRepository {
                                         row.toolId(),
                                         row.toolName(),
                                         row.toolDescription(),
-                                        json.object(row.inputSchema()),
+                                        publicationJson.object(row.inputSchema()),
                                         row.sourceCode(),
                                         row.sourceName(),
                                         row.status(),

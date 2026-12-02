@@ -9,7 +9,7 @@ import { ChatDotRound, Connection, Document, Grid, Plus, Refresh, Search, Settin
 import { api, errorText } from './api'
 import type { Gateway, Source, Tool } from './api'
 import ImportDialog from './ImportDialog.vue'
-import AiDebugDialog from './AiDebugDialog.vue'
+import ChatDialog from './ChatDialog.vue'
 import { useCompactLayout } from './useCompactLayout'
 
 const props = defineProps<{ gateways: Gateway[]; refreshGateways: () => Promise<void> }>()
@@ -390,7 +390,7 @@ async function saveGateway() {
   </template>
 
   <ImportDialog v-if="importTarget" v-model="importOpen" :gateway="importTarget" :source="importSource" @published="published" />
-  <AiDebugDialog v-if="debugOpen && gateway" v-model="debugOpen" :gateway="gateway" />
+  <ChatDialog v-if="debugOpen && gateway" v-model="debugOpen" :gateway="gateway" />
 
   <ElDialog v-model="deleteOpen" title="删除工具" width="min(460px, calc(100vw - 28px))" :show-close="!deleting" :close-on-click-modal="false" :close-on-press-escape="!deleting">
     <div class="form-stack">

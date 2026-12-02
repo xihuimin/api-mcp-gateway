@@ -1,7 +1,7 @@
 package cn.pear.ai.gateway.infrastructure.gateway.protocol;
 
-import cn.pear.ai.gateway.domain.protocol.adapter.port.SchemaValidationPort;
 import cn.pear.ai.gateway.domain.protocol.adapter.port.ToolRequestMapper;
+import cn.pear.ai.gateway.domain.protocol.model.valobj.BindingSerialization;
 import cn.pear.ai.gateway.domain.protocol.model.valobj.ToolBinding;
 import cn.pear.ai.gateway.domain.protocol.model.valobj.ToolBindingLocationEnum;
 import cn.pear.ai.gateway.domain.protocol.model.valobj.ToolRequestDefinition;
@@ -17,34 +17,45 @@ import java.io.IOException;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
 import java.util.StringJoiner;
 import java.util.function.Function;
 import java.util.regex.Pattern;
 
+/**
+ * 使用发布时保存的 JSON Schema 和绑定生成 HTTP 请求，映射下游可公开的字段错误。
+ *
+ * @author LTWind
+ * @date 2026/12/01
+ */
 @Component
 public class JsonToolRequestMapper implements ToolRequestMapper {
-    private static final Pattern VALIDATION_POINTER =
-            Pattern.compile("#(?:/[A-Za-z0-9_-]{1,64}){1,8}");
+    private static final Pattern VALIDATION_POINTER = Pattern.compile("#(?:/[A-Za-z0-9_-]{1,64}){1,8}");
+    private final JsonSchemaValidator jsonSchemaValidator;
     private final ObjectMapper objectMapper;
-    private final SchemaValidationPort schemas;
 
-    public JsonToolRequestMapper(ObjectMapper objectMapper, SchemaValidationPort schemas) {
+    public JsonToolRequestMapper(ObjectMapper objectMapper, JsonSchemaValidator jsonSchemaValidator) {
+        this.jsonSchemaValidator = jsonSchemaValidator;
         this.objectMapper = objectMapper;
-        this.schemas = schemas;
     }
 
-    public void validate(ToolRequestDefinition tool, Map<String, Object> arguments) {
-        schemas.validateArguments(tool.inputSchema(), arguments);
+    @Override
+    public BoundHttpRequest bind(ToolRequestDefinition tool, Map<String, Object> arguments) {
+        JsonNode args = objectMapper.valueToTree(arguments);
+        JsonNode schema = objectMapper.valueToTree(tool.inputSchema());
+        jsonSchemaValidator.validateArguments(schema, args);
+        return bind(tool, args, schema);
     }
 
     private List<String> invalidFields(JsonNode schema, String bodyPath, byte[] responseBody) {
         JsonNode bodySchema = schema;
-        for (var pointer = JsonPointer.compile(bodyPath);
-                !pointer.matches();
-                pointer = pointer.tail()) {
+        for (JsonPointer pointer = JsonPointer.compile(bodyPath); !pointer.matches(); pointer = pointer.tail()) {
             bodySchema = bodySchema.path("properties").path(pointer.getMatchingProperty());
         }
         JsonNode problem;
@@ -56,7 +67,7 @@ public class JsonToolRequestMapper implements ToolRequestMapper {
         if (problem == null || !problem.path("errors").isArray()) {
             return List.of();
         }
-        var fields = new LinkedHashSet<String>();
+        Set<String> fields = new LinkedHashSet<>();
         for (JsonNode error : problem.path("errors")) {
             String pointer = error.path("pointer").textValue();
             if (pointer == null || !VALIDATION_POINTER.matcher(pointer).matches()) {
@@ -77,23 +88,18 @@ public class JsonToolRequestMapper implements ToolRequestMapper {
         return List.copyOf(fields);
     }
 
-    public BoundHttpRequest bind(
-            ToolRequestDefinition tool, Map<String, Object> arguments) {
-        JsonNode args = objectMapper.valueToTree(arguments);
+    private BoundHttpRequest bind(ToolRequestDefinition tool, JsonNode args, JsonNode schema) {
         String path = tool.path();
-        var query = new StringJoiner("&");
-        var cookies = new StringJoiner("; ");
-        var headers = new java.util.TreeMap<String, List<String>>(String.CASE_INSENSITIVE_ORDER);
+        StringJoiner query = new StringJoiner("&");
+        StringJoiner cookies = new StringJoiner("; ");
+        List<Map.Entry<String, String>> headers = new ArrayList<>();
         JsonNode body = null;
         if (tool.callOptions().get("headers") instanceof Map<?, ?> fixed) {
-            fixed.forEach(
-                    (name, value) ->
-                            addHeader(
-                                    headers, name.toString(), value.toString()));
+            fixed.forEach((name, value) -> headers.add(Map.entry(name.toString(), value.toString())));
         }
         // argumentPath 是 MCP 入参的 JSON Pointer。比如 /query_id 从 args 中取出 query_id 的值。
         // location 决定写到 HTTP 的哪个位置，destination 是下游参数名，例如查询参数 id。
-        for (var binding : tool.bindings()) {
+        for (ToolBinding binding : tool.bindings()) {
             JsonNode value = args.at(binding.argumentPath());
             // 必填项已经过 Schema 校验，这里跳过未传入的可选项。
             if (value.isMissingNode()) {
@@ -110,7 +116,7 @@ public class JsonToolRequestMapper implements ToolRequestMapper {
                     path = path.replace("{" + name + "}", encode(segment).replace("+", "%20"));
                 }
                 case QUERY -> addQueryParameter(query, binding, value);
-                case HEADER -> addHeader(headers, name, value.asText());
+                case HEADER -> headers.add(Map.entry(name, value.asText()));
                 case COOKIE -> cookies.add(name + "=" + encode(value.asText()));
                 case BODY -> {
                     // 空 destination 表示此值就是整段 JSON 请求体。
@@ -122,32 +128,19 @@ public class JsonToolRequestMapper implements ToolRequestMapper {
             }
         }
         if (cookies.length() > 0) {
-            addHeader(headers, "Cookie", cookies.toString());
+            headers.add(Map.entry("Cookie", cookies.toString()));
         }
-        var bodyBinding =
-                tool.bindings().stream()
-                        .filter(binding -> binding.location() == ToolBindingLocationEnum.BODY)
-                        .findFirst();
-        Function<byte[], List<String>> fields =
-                bodyBinding.isEmpty()
-                        ? null
-                        : bytes ->
-                                invalidFields(
-                                        objectMapper.valueToTree(tool.inputSchema()),
-                                        bodyBinding.get().argumentPath(),
-                                        bytes);
-        return new BoundHttpRequest(
-                tool.method(),
-                URI.create(tool.baseUrl() + path + (query.length() > 0 ? "?" + query : "")),
-                headers,
-                body == null ? null : body.toString(),
-                tool.callOptions(),
-                fields);
-    }
-
-    private static void addHeader(
-            Map<String, List<String>> headers, String name, String value) {
-        headers.computeIfAbsent(name, ignored -> new java.util.ArrayList<>()).add(value);
+        if (body != null) {
+            headers.add(Map.entry("Content-Type", "application/json"));
+        }
+        Optional<ToolBinding> bodyBinding = tool.bindings().stream()
+                .filter(binding -> binding.location() == ToolBindingLocationEnum.BODY)
+                .findFirst();
+        Function<byte[], List<String>> fields = bodyBinding
+                .<Function<byte[], List<String>>>map(binding -> bytes -> invalidFields(schema, binding.argumentPath(), bytes))
+                .orElse(null);
+        URI uri = URI.create(tool.baseUrl() + path + (query.length() == 0 ? "" : "?" + query));
+        return new BoundHttpRequest(tool.method(), uri, headers, body == null ? null : body.toString(), fields);
     }
 
     private void addQueryParameter(StringJoiner query, ToolBinding binding, JsonNode value) {
@@ -160,9 +153,10 @@ public class JsonToolRequestMapper implements ToolRequestMapper {
             return;
         }
         // style 和 explode 由导入阶段写入绑定。缺省按 form 和 explode=true 处理。
+        BindingSerialization serialization = Objects.requireNonNullElse(binding.serialization(), BindingSerialization.DEFAULT);
         String prefix = encodeQueryArrayComponent(binding.destination()) + "=";
-        String style = binding.serialization().queryStyle();
-        if ("form".equals(style) && binding.serialization().queryExplode()) {
+        String style = Objects.requireNonNullElse(serialization.style(), "form");
+        if ("form".equals(style) && !Boolean.FALSE.equals(serialization.explode())) {
             // 每个元素各生成一个同名键值对，例如 status=paid&status=delivered。
             for (JsonNode item : value) {
                 query.add(prefix + encodeQueryArrayComponent(item.asText()));
@@ -171,15 +165,13 @@ public class JsonToolRequestMapper implements ToolRequestMapper {
         }
 
         // 分隔形式只生成一个键值对。比如 form 且 explode=false 时得到 status=paid,delivered。
-        String delimiter =
-                switch (style) {
-                    case "form" -> ",";
-                    case "spaceDelimited" -> "%20";
-                    case "pipeDelimited" -> "%7C";
-                    default ->
-                            throw new IllegalStateException("Unsupported stored query array style");
-                };
-        var items = new StringJoiner(delimiter);
+        String delimiter = switch (style) {
+            case "form" -> ",";
+            case "spaceDelimited" -> "%20";
+            case "pipeDelimited" -> "%7C";
+            default -> throw new IllegalStateException("Unsupported stored query array style");
+        };
+        StringJoiner items = new StringJoiner(delimiter);
         for (JsonNode item : value) {
             // 先编码元素，再用分隔符拼接。元素里的逗号会写成 %2C，与分隔用的逗号区分。
             String encoded = encodeQueryArrayComponent(item.asText());

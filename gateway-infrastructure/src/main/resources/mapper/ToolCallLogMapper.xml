@@ -3,9 +3,9 @@
 <mapper namespace="cn.pear.ai.gateway.infrastructure.dao.mapper.support.ToolCallLogMapper">
     <insert id="audit">
         INSERT INTO mcp_tool_call_log (trace_id, gateway_id, user_id, api_key_id, tool_id, tool_name, status,
-                                       error_code, http_status, cost_time_ms, request_args, response_data)
+                                       error_code, http_status, request_args, response_data)
         VALUES (#{traceId}, #{gatewayId}, #{userId}, #{apiKeyId}, #{toolId}, #{toolName}, #{status},
-                #{errorCode}, #{httpStatus}, #{costTimeMs}, #{requestArgs,jdbcType=VARCHAR},
+                #{errorCode}, #{httpStatus}, #{requestArgs,jdbcType=VARCHAR},
                 #{responseData,jdbcType=VARCHAR})
     </insert>
 </mapper>

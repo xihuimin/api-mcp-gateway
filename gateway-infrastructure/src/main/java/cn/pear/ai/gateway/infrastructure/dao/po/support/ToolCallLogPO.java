@@ -32,7 +32,6 @@ public class ToolCallLogPO {
     private String errorCode;
     private String errorMessage;
     private Integer httpStatus;
-    private Long costTimeMs;
     private String requestArgs;
     private String responseData;
     private LocalDateTime createTime;

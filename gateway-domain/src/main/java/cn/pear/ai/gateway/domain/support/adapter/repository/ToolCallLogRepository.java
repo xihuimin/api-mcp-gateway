@@ -10,7 +10,7 @@ import cn.pear.ai.gateway.domain.support.model.valobj.ToolCallAudit;
  */
 public interface ToolCallLogRepository {
     /**
-     * 写入脱敏的调用结果与耗时。
+     * 写入脱敏的调用结果。
      *
      * @param entry 脱敏调用审计
      */

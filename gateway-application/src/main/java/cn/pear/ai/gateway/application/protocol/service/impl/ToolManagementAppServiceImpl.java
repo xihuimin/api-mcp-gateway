@@ -1,19 +1,12 @@
 package cn.pear.ai.gateway.application.protocol.service.impl;
 
-import static cn.pear.ai.gateway.domain.support.constant.BizErrorCodeEnum.FORBIDDEN;
-import static cn.pear.ai.gateway.domain.support.constant.BizErrorCodeEnum.NOT_FOUND;
-
-import cn.pear.ai.gateway.application.access.service.AccessAppService;
-import cn.pear.ai.gateway.application.protocol.converter.SourceSummaryConverter;
 import cn.pear.ai.gateway.application.protocol.dto.SourceSummaryDTO;
 import cn.pear.ai.gateway.application.protocol.dto.ToolDetailDTO;
 import cn.pear.ai.gateway.application.protocol.dto.ToolSummaryDTO;
 import cn.pear.ai.gateway.application.protocol.service.ToolManagementAppService;
-import cn.pear.ai.gateway.domain.protocol.adapter.port.OpenApiDocumentReader;
-import cn.pear.ai.gateway.domain.protocol.adapter.repository.ApiSourceRepository;
-import cn.pear.ai.gateway.domain.protocol.adapter.repository.ToolRepository;
+import cn.pear.ai.gateway.domain.access.service.GatewayManagementService;
 import cn.pear.ai.gateway.domain.protocol.model.valobj.OpenApiOriginalOperation;
-import cn.pear.ai.gateway.domain.support.exception.BizException;
+import cn.pear.ai.gateway.domain.protocol.service.ToolManagementService;
 import cn.pear.ai.gateway.domain.support.model.valobj.EnableStatusEnum;
 
 import org.springframework.stereotype.Service;
@@ -23,28 +16,23 @@ import java.util.List;
 
 @Service
 public class ToolManagementAppServiceImpl implements ToolManagementAppService {
-    private final AccessAppService accessAppService;
-    private final OpenApiDocumentReader openApiDocumentReader;
-    private final ToolRepository toolRepository;
-    private final ApiSourceRepository apiSourceRepository;
+    private final GatewayManagementService gatewayManagementService;
+    private final ToolManagementService toolManagementService;
 
     public ToolManagementAppServiceImpl(
-            AccessAppService accessAppService,
-            OpenApiDocumentReader openApiDocumentReader,
-            ToolRepository toolRepository,
-            ApiSourceRepository apiSourceRepository) {
-        this.accessAppService = accessAppService;
-        this.openApiDocumentReader = openApiDocumentReader;
-        this.toolRepository = toolRepository;
-        this.apiSourceRepository = apiSourceRepository;
+            GatewayManagementService gatewayManagementService,
+            ToolManagementService toolManagementService) {
+        this.gatewayManagementService = gatewayManagementService;
+        this.toolManagementService = toolManagementService;
     }
 
     /** 列出目标网关的来源及各来源的工具数。 */
     @Transactional(readOnly = true)
+    @Override
     public List<SourceSummaryDTO> sources(long userId, String gateway) {
-        accessAppService.requireOwner(userId, gateway);
-        return apiSourceRepository.sources(gateway).stream()
-                .map(SourceSummaryConverter::toDTO)
+        gatewayManagementService.requireOwner(userId, gateway);
+        return toolManagementService.sources(gateway).stream()
+                .map(SourceSummaryDTO::from)
                 .toList();
     }
 
@@ -56,9 +44,10 @@ public class ToolManagementAppServiceImpl implements ToolManagementAppService {
      * @return 工具管理清单
      */
     @Transactional(readOnly = true)
+    @Override
     public List<ToolSummaryDTO> tools(long userId, String gateway) {
-        accessAppService.requireOwner(userId, gateway);
-        return toolRepository.tools(gateway).stream()
+        gatewayManagementService.requireOwner(userId, gateway);
+        return toolManagementService.tools(gateway).stream()
                 .map(
                         tool ->
                                 new ToolSummaryDTO(
@@ -73,15 +62,11 @@ public class ToolManagementAppServiceImpl implements ToolManagementAppService {
 
     /** 在管理网关中读取工具详情，不受发布状态限制。 */
     @Transactional(readOnly = true)
+    @Override
     public ToolDetailDTO toolDetail(long userId, String gateway, long toolId) {
-        accessAppService.requireOwner(userId, gateway);
-        var detail =
-                toolRepository
-                        .detail(gateway, toolId)
-                        .orElseThrow(() -> new BizException(NOT_FOUND));
-        var original =
-                openApiDocumentReader.originalOperation(
-                        detail.sourceContent(), detail.method(), detail.path());
+        gatewayManagementService.requireOwner(userId, gateway);
+        var detail = toolManagementService.detail(gateway, toolId);
+        var original = toolManagementService.originalOperation(detail);
         return new ToolDetailDTO(
                 Long.toString(detail.toolId()),
                 detail.name(),
@@ -99,34 +84,31 @@ public class ToolManagementAppServiceImpl implements ToolManagementAppService {
 
     /** 删除指定工具的发布记录，与同一网关的导入串行执行。 */
     @Transactional
+    @Override
     public void deleteTool(long userId, String gateway, long toolId) {
-        accessAppService.requireOwnerForUpdate(userId, gateway);
-        if (!toolRepository.deleteTool(gateway, toolId)) {
-            throw new BizException(NOT_FOUND);
-        }
+        gatewayManagementService.requireOwnerForUpdate(userId, gateway);
+        toolManagementService.deleteTool(gateway, toolId);
     }
 
     /** 设置工具的启用状态。 */
     @Transactional
+    @Override
     public void setToolStatus(
             long userId,
             String gateway,
             long toolId,
             EnableStatusEnum status) {
-        accessAppService.requireOwner(userId, gateway);
-        if (!toolRepository.setToolStatus(gateway, toolId, status.code())) {
-            throw new BizException(FORBIDDEN);
-        }
+        gatewayManagementService.requireOwner(userId, gateway);
+        toolManagementService.setToolStatus(gateway, toolId, status);
     }
 
     /** 设置来源的启用状态。 */
     @Transactional
+    @Override
     public void setSourceStatus(
             long userId, String gateway, String sourceCode, EnableStatusEnum status) {
-        accessAppService.requireOwner(userId, gateway);
-        if (!apiSourceRepository.setSourceStatus(gateway, sourceCode, status.code())) {
-            throw new BizException(FORBIDDEN);
-        }
+        gatewayManagementService.requireOwner(userId, gateway);
+        toolManagementService.setSourceStatus(gateway, sourceCode, status);
     }
 
 }

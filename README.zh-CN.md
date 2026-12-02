@@ -7,7 +7,7 @@
 ## 功能
 
 - 支持通过文件或 URL 导入 JSON 或 YAML 格式的 OpenAPI 3.0 和 3.1，将受支持的操作发布为 MCP 工具，包括带标量数组查询参数的操作。
-- 使用 MCP Streamable HTTP 发现工具并调用下游 API。
+- 使用 MCP Streamable HTTP 发现工具并调用下游 API。每个 POST 请求只接受一个 JSON-RPC 对象。传入数组会返回错误码 `-32600`。
 - 在管理台配置网关、管理导入来源、启停工具，并为 API Key 设置网关授权。Redis 保存 MCP 会话，并按 Key 执行小时配额。
 - 在工具详情中查看 OpenAPI 原始操作和 MCP 输入 Schema。配置模型后可使用管理台的 AI 工具调试。
 - 支持下游超时、重试与熔断，并把调用日志记录到 MySQL。
@@ -16,7 +16,7 @@
 
 ### 本机启动
 
-安装 JDK 17 和 Maven。启动本机的 MySQL 8.4 和 Redis 7。创建空的 `mcp_gateway` 数据库，再执行 [数据库初始化脚本](docker/migrations/V001__gateway_publication_and_access.sql)。
+安装 JDK 17 和 Maven。启动本机的 MySQL 8.4 和 Redis 7。创建空的 `mcp_gateway` 数据库，再按版本顺序执行 [数据库迁移脚本](docker/migrations)。已有 V001 数据库在启动新版服务前执行 [V002](docker/migrations/V002__remove_tool_call_audit_duration.sql)，该迁移会删除历史审计耗时列。
 
 在仓库根目录，将下面的示例凭据替换为实际的 MySQL 账号和要初始化的管理员凭据，再运行命令。Redis 默认连接 `localhost:6379`，可按需设置 `REDIS_HOST`、`REDIS_PORT` 或 `REDIS_PASSWORD`。
 
@@ -51,6 +51,8 @@ npm ci && npm run dev
    ```
 
    Compose 会启动管理台、网关、MySQL 和 Redis。MySQL 在使用新数据卷首次启动时初始化数据库。服务启动后，打开管理台 `http://127.0.0.1:5173`。
+
+已有 Compose 项目若使用旧服务名 `gateway-server`，升级时运行一次 `docker compose up --build -d --remove-orphans`，以新服务 `gateway` 替换旧容器。
 
 ### 验证 MCP 调用
 

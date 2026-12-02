@@ -5,14 +5,16 @@ import cn.pear.ai.gateway.domain.support.constant.BizErrorCodeEnum;
 import cn.pear.ai.gateway.domain.support.exception.BizException;
 import cn.pear.ai.gateway.domain.support.model.valobj.ToolCallQuotaDefaults;
 import cn.pear.ai.gateway.infrastructure.config.support.RateLimitProperties;
-import cn.pear.ai.gateway.infrastructure.redis.support.ToolQuotaStore;
 
 import lombok.extern.slf4j.Slf4j;
 
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.dao.DataAccessException;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.stereotype.Component;
 
+import java.util.List;
 import java.util.OptionalLong;
 
 /**
@@ -24,11 +26,23 @@ import java.util.OptionalLong;
 @Component
 @Slf4j
 public class RedisToolCallQuotaGateway implements ToolCallQuotaGateway {
-    private final ToolQuotaStore store;
+    private static final RedisScript<Long> ACQUIRE =
+            RedisScript.of(new ClassPathResource("redis/acquire-tool-quota.lua"), Long.class);
+
+    private final StringRedisTemplate stringRedisTemplate;
+    private final String keyPrefix;
     private final ToolCallQuotaDefaults toolCallQuotaDefaults;
 
-    public RedisToolCallQuotaGateway(StringRedisTemplate redis, RateLimitProperties properties, ToolCallQuotaDefaults toolCallQuotaDefaults) {
-        this.store = new ToolQuotaStore(redis, properties);
+    public RedisToolCallQuotaGateway(
+            StringRedisTemplate stringRedisTemplate,
+            RateLimitProperties rateLimitProperties,
+            ToolCallQuotaDefaults toolCallQuotaDefaults) {
+        String namespace = rateLimitProperties.namespace();
+        if (!namespace.matches("[A-Za-z0-9_-]{1,64}")) {
+            throw new IllegalArgumentException("Invalid tool quota namespace");
+        }
+        this.stringRedisTemplate = stringRedisTemplate;
+        this.keyPrefix = "{mcp:tool-quota:" + namespace + "}:key:";
         this.toolCallQuotaDefaults = toolCallQuotaDefaults;
     }
 
@@ -37,7 +51,7 @@ public class RedisToolCallQuotaGateway implements ToolCallQuotaGateway {
         long keyLimit = toolCallQuotaDefaults.limitFor(keyLimitPerHour);
         Long retryAfter;
         try {
-            retryAfter = store.acquire(keyId, keyLimit);
+            retryAfter = stringRedisTemplate.execute(ACQUIRE, List.of(keyPrefix + keyId), Long.toString(keyLimit));
         } catch (DataAccessException unavailable) {
             log.warn("Tool call quota unavailable: exception={}", unavailable.getClass().getSimpleName());
             throw new BizException(BizErrorCodeEnum.TOOL_QUOTA_UNAVAILABLE, unavailable);

@@ -19,6 +19,10 @@
             <groupId>${project.groupId}</groupId>
             <artifactId>gateway-domain</artifactId>
         </dependency>
+        <dependency>
+            <groupId>com.fasterxml.jackson.core</groupId>
+            <artifactId>jackson-databind</artifactId>
+        </dependency>
         <!-- 用于 @Service、@Component 和 @Transactional 注解。 -->
         <dependency>
             <groupId>org.springframework</groupId>
