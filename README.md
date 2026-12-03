@@ -6,6 +6,11 @@ An OpenAPI-to-MCP gateway built with Java 17 and Spring Boot, with a Vue managem
 
 ## Features
 
+- **Two MCP tools for the entire API catalog.** As you publish more endpoints, `tools/list` still returns just two tool definitions. Clients fetch endpoint schemas on demand.
+
+  - `get_api_info` lists available API sources, searches endpoints by source, keyword, or tag, and pages through matches. Pass an `endpoint_id` to inspect that endpoint’s input schema and parameter bindings.
+  - `execute_api` calls a published endpoint with its string `endpoint_id` and `arguments`. Clients that already know the ID and inputs can call it directly.
+
 - Import OpenAPI 3.0 or 3.1 in JSON or YAML from a file or URL. Publish supported operations in the endpoint catalog, including operations with scalar array query parameters.
 - Use MCP Streamable HTTP to discover tools and call downstream APIs. Each POST accepts one JSON-RPC object. A top-level array returns JSON-RPC error `-32600`.
 - Manage gateways, imported sources, tool availability, and gateway-scoped API keys in the console. Redis stores MCP sessions and enforces hourly quotas per key.

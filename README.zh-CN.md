@@ -6,6 +6,11 @@
 
 ## 功能
 
+- **两个 MCP 工具覆盖整个 API 目录。** 无论发布多少个业务端点，`tools/list` 始终只返回两个工具定义，客户端按需读取端点的输入 Schema。
+
+  - `get_api_info` 可列出可用的 API 来源，按来源、关键词或标签分页搜索端点，也可按 `endpoint_id` 查看该端点的输入 Schema 和参数绑定。
+  - `execute_api` 接收字符串 `endpoint_id` 和 `arguments`，调用对应的已发布端点。已知端点 ID 和所需参数时，可以直接调用。
+
 - 支持通过文件或 URL 导入 JSON 或 YAML 格式的 OpenAPI 3.0 和 3.1，将受支持的操作发布到端点目录，包括带标量数组查询参数的操作。
 - 使用 MCP Streamable HTTP 发现工具并调用下游 API。每个 POST 请求只接受一个 JSON-RPC 对象。传入数组会返回错误码 `-32600`。
 - 在管理台配置网关、管理导入来源、启停工具，并为 API Key 设置网关授权。Redis 保存 MCP 会话，并按 Key 执行小时配额。
