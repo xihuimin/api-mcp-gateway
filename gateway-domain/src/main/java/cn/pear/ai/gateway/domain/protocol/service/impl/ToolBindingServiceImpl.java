@@ -7,6 +7,8 @@ import cn.pear.ai.gateway.domain.protocol.model.valobj.ToolRequestDefinition;
 import cn.pear.ai.gateway.domain.protocol.service.ToolBindingService;
 import cn.pear.ai.gateway.domain.support.model.valobj.BoundHttpRequest;
 
+import org.springframework.stereotype.Service;
+
 import java.util.Map;
 import java.util.Optional;
 
@@ -16,6 +18,7 @@ import java.util.Optional;
  * @author LTWind
  * @date 2026/12/02
  */
+@Service
 public class ToolBindingServiceImpl implements ToolBindingService {
     private final ToolExecutionRepository toolExecutionRepository;
     private final ToolRequestMapper toolRequestMapper;
@@ -26,8 +29,8 @@ public class ToolBindingServiceImpl implements ToolBindingService {
     }
 
     @Override
-    public Optional<ToolExecution> findExecution(String gateway, String name) {
-        return toolExecutionRepository.findExecution(gateway, name);
+    public Optional<ToolExecution> findExecution(String gateway, long endpointId) {
+        return toolExecutionRepository.findExecution(gateway, endpointId);
     }
 
     @Override

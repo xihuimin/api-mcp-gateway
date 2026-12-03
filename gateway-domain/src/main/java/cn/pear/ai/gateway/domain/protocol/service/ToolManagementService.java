@@ -1,11 +1,5 @@
 package cn.pear.ai.gateway.domain.protocol.service;
 
-import static cn.pear.ai.gateway.domain.support.constant.BizErrorCodeEnum.FORBIDDEN;
-import static cn.pear.ai.gateway.domain.support.constant.BizErrorCodeEnum.NOT_FOUND;
-
-import cn.pear.ai.gateway.domain.protocol.adapter.port.OpenApiDocumentReader;
-import cn.pear.ai.gateway.domain.protocol.adapter.repository.ApiSourceRepository;
-import cn.pear.ai.gateway.domain.protocol.adapter.repository.ToolRepository;
 import cn.pear.ai.gateway.domain.protocol.model.valobj.OpenApiOriginalOperation;
 import cn.pear.ai.gateway.domain.protocol.model.valobj.SourceSummary;
 import cn.pear.ai.gateway.domain.protocol.model.valobj.StoredToolDetail;
@@ -16,51 +10,73 @@ import cn.pear.ai.gateway.domain.support.model.valobj.EnableStatusEnum;
 import java.util.List;
 import java.util.Optional;
 
-public class ToolManagementService {
-    private final OpenApiDocumentReader openApiDocumentReader;
-    private final ToolRepository toolRepository;
-    private final ApiSourceRepository apiSourceRepository;
+/**
+ * 管理指定网关的工具与 API 来源。
+ *
+ * @author LTWind
+ * @date 2026/12/03
+ */
+public interface ToolManagementService {
+    /**
+     * 查询网关的 API 来源。
+     *
+     * @param gateway 网关标识
+     * @return 来源摘要列表
+     */
+    List<SourceSummary> sources(String gateway);
 
-    public ToolManagementService(
-            OpenApiDocumentReader openApiDocumentReader,
-            ToolRepository toolRepository,
-            ApiSourceRepository apiSourceRepository) {
-        this.openApiDocumentReader = openApiDocumentReader;
-        this.toolRepository = toolRepository;
-        this.apiSourceRepository = apiSourceRepository;
-    }
+    /**
+     * 查询网关已发布的工具。
+     *
+     * @param gateway 网关标识
+     * @return 工具摘要列表
+     */
+    List<ToolSummary> tools(String gateway);
 
-    public List<SourceSummary> sources(String gateway) {
-        return apiSourceRepository.sources(gateway);
-    }
+    /**
+     * 按网关和工具标识读取管理详情。
+     *
+     * @param gateway 网关标识
+     * @param toolId 工具标识
+     * @return 工具和来源详情
+     * @throws BizException 网关内找不到该工具
+     */
+    StoredToolDetail detail(String gateway, long toolId);
 
-    public List<ToolSummary> tools(String gateway) {
-        return toolRepository.tools(gateway);
-    }
+    /**
+     * 在来源原文中定位工具对应的操作。
+     *
+     * @param detail 含来源原文、请求方法和路径的工具详情
+     * @return 原始操作，未找到时为空
+     */
+    Optional<OpenApiOriginalOperation> originalOperation(StoredToolDetail detail);
 
-    public StoredToolDetail detail(String gateway, long toolId) {
-        return toolRepository.detail(gateway, toolId).orElseThrow(() -> new BizException(NOT_FOUND));
-    }
+    /**
+     * 删除网关内指定工具的发布记录。
+     *
+     * @param gateway 网关标识
+     * @param toolId 工具标识
+     * @throws BizException 网关内找不到该工具
+     */
+    void deleteTool(String gateway, long toolId);
 
-    public Optional<OpenApiOriginalOperation> originalOperation(StoredToolDetail detail) {
-        return openApiDocumentReader.originalOperation(detail.sourceContent(), detail.method(), detail.path());
-    }
+    /**
+     * 设置工具的人工启用状态。
+     *
+     * @param gateway 网关标识
+     * @param toolId 工具标识
+     * @param status 目标启用状态
+     * @throws BizException 找不到可更新的网关工具
+     */
+    void setToolStatus(String gateway, long toolId, EnableStatusEnum status);
 
-    public void deleteTool(String gateway, long toolId) {
-        if (!toolRepository.deleteTool(gateway, toolId)) {
-            throw new BizException(NOT_FOUND);
-        }
-    }
-
-    public void setToolStatus(String gateway, long toolId, EnableStatusEnum status) {
-        if (!toolRepository.setToolStatus(gateway, toolId, status.code())) {
-            throw new BizException(FORBIDDEN);
-        }
-    }
-
-    public void setSourceStatus(String gateway, String sourceCode, EnableStatusEnum status) {
-        if (!apiSourceRepository.setSourceStatus(gateway, sourceCode, status.code())) {
-            throw new BizException(FORBIDDEN);
-        }
-    }
+    /**
+     * 设置网关内指定来源的启用状态。
+     *
+     * @param gateway 网关标识
+     * @param sourceCode 来源编码
+     * @param status 目标启用状态
+     * @throws BizException 找不到可更新的网关来源
+     */
+    void setSourceStatus(String gateway, String sourceCode, EnableStatusEnum status);
 }

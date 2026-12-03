@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="cn.pear.ai.gateway.infrastructure.dao.mapper.protocol.RequestBindingMapper">
+    <select id="bindings" resultType="cn.pear.ai.gateway.infrastructure.dao.po.protocol.RequestBindingPO">
+        SELECT argument_path, location, destination, serialization
+        FROM mcp_request_binding WHERE operation_id = #{operationId} ORDER BY id
+    </select>
+
     <delete id="deleteBindings">DELETE FROM mcp_request_binding WHERE operation_id = #{operationId}</delete>
 
     <insert id="insertBindings">

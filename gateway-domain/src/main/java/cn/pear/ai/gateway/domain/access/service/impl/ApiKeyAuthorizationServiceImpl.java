@@ -9,6 +9,8 @@ import cn.pear.ai.gateway.domain.access.service.ApiKeyAuthorizationService;
 import cn.pear.ai.gateway.domain.support.constant.BizErrorCodeEnum;
 import cn.pear.ai.gateway.domain.support.exception.BizException;
 
+import org.springframework.stereotype.Service;
+
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -24,6 +26,7 @@ import java.util.List;
  * @author LTWind
  * @date 2026/12/01
  */
+@Service
 public class ApiKeyAuthorizationServiceImpl implements ApiKeyAuthorizationService {
     private final ApiKeyRepository apiKeyRepository;
     private final SecureRandom random = new SecureRandom();
@@ -37,14 +40,18 @@ public class ApiKeyAuthorizationServiceImpl implements ApiKeyAuthorizationServic
         if (bearer == null || !bearer.regionMatches(true, 0, "Bearer ", 0, 7)) {
             throw new BizException(BizErrorCodeEnum.UNAUTHENTICATED);
         }
-        // 用 Key 摘要和当前 UTC 时间查库，让撤销、到期和授权变更在下一次请求时生效。
-        ApiKeyGrant grant =
-                apiKeyRepository
-                        .authorize(
-                                digest(bearer.substring(7)),
-                                gateway,
-                                LocalDateTime.now(ZoneOffset.UTC))
-                        .orElseThrow(() -> new BizException(BizErrorCodeEnum.UNAUTHENTICATED));
+        return requireAuthorized(apiKeyRepository.authorize(digest(bearer.substring(7)), gateway,
+                LocalDateTime.now(ZoneOffset.UTC)).orElseThrow(() -> new BizException(BizErrorCodeEnum.UNAUTHENTICATED)));
+    }
+
+    @Override
+    public void requireCurrentGrant(long userId, long keyId, String gateway) {
+        ApiKeyGrant grant = apiKeyRepository.currentGrant(userId, keyId, gateway, LocalDateTime.now(ZoneOffset.UTC))
+                .orElseThrow(() -> new BizException(BizErrorCodeEnum.UNAUTHENTICATED, userId, keyId));
+        requireAuthorized(grant);
+    }
+
+    private ApiKeyGrant requireAuthorized(ApiKeyGrant grant) {
         if (grant.gatewayName() == null) {
             // 查询已确认凭据有效，但未关联到可访问的目标网关。保留用户和 Key ID 供审计。
             throw new BizException(BizErrorCodeEnum.FORBIDDEN, grant.userId(), grant.keyId());

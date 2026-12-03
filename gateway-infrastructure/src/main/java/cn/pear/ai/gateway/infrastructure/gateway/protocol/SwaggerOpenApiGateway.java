@@ -177,6 +177,88 @@ public class SwaggerOpenApiGateway implements OpenApiDocumentReader {
         }
     }
 
+    @Override
+    public Map<String, Object> responseSummary(byte[] specification, String method, String path) {
+        try {
+            JsonNode doc = YAML.readTree(specification);
+            JsonNode item = resolve(doc, doc.path("paths").path(path), new HashSet<>());
+            JsonNode responses = item.path(method.toLowerCase(Locale.ROOT)).path("responses");
+            Map<String, Object> result = new LinkedHashMap<>();
+            responses.fields().forEachRemaining(entry -> {
+                if (entry.getKey().startsWith("x-")) {
+                    return;
+                }
+                JsonNode response = responseReference(doc, entry.getValue());
+                Map<String, Object> summary = new LinkedHashMap<>();
+                if (response.has("description")) {
+                    summary.put("description", response.path("description").asText());
+                }
+                Map<String, Object> content = new LinkedHashMap<>();
+                response.path("content").fields().forEachRemaining(media -> {
+                    JsonNode schema = media.getValue().path("schema");
+                    if (!schema.isMissingNode()) {
+                        content.put(media.getKey(), responseShape(doc, schema));
+                    }
+                });
+                if (!content.isEmpty()) {
+                    summary.put("content", content);
+                }
+                if (!summary.isEmpty()) {
+                    result.put(entry.getKey(), summary);
+                }
+            });
+            return result;
+        } catch (IOException e) {
+            throw new IllegalStateException("Invalid stored OpenAPI document", e);
+        }
+    }
+
+    private Map<String, Object> responseShape(JsonNode doc, JsonNode raw) {
+        JsonNode schema = responseReference(doc, raw);
+        Map<String, Object> shape = new LinkedHashMap<>();
+        for (String key : List.of("type", "format", "required", "$ref")) {
+            if (schema.has(key)) {
+                shape.put(key, YAML.convertValue(schema.get(key), Object.class));
+            }
+        }
+        if (schema.has("properties")) {
+            shape.put("properties", fields(schema.get("properties")).map(Map.Entry::getKey).toList());
+        }
+        if (schema.has("items")) {
+            JsonNode items = responseReference(doc, schema.path("items"));
+            shape.put("items", items.has("properties")
+                    ? Map.of("properties", fields(items.path("properties")).map(Map.Entry::getKey).toList())
+                    : Map.of("type", items.path("type").asText("any")));
+        }
+        for (String key : List.of("allOf", "oneOf", "anyOf")) {
+            if (schema.path(key).isArray()) {
+                List<Object> variants = new ArrayList<>();
+                for (JsonNode variant : schema.path(key)) {
+                    variants.add(variant.path("$ref").asText(variant.path("type").asText("any")));
+                }
+                shape.put(key, variants);
+            }
+        }
+        return shape;
+    }
+
+    // 响应规范允许递归模型。仅解析本地引用链，遇到环或外部引用时保留引用本身。
+    private JsonNode responseReference(JsonNode doc, JsonNode node) {
+        Set<String> visited = new HashSet<>();
+        while (node.path("$ref").isTextual()) {
+            String ref = node.get("$ref").asText();
+            if (!ref.startsWith("#/") || !visited.add(ref)) {
+                break;
+            }
+            JsonNode next = doc.at(ref.substring(1));
+            if (next.isMissingNode()) {
+                break;
+            }
+            node = next;
+        }
+        return node;
+    }
+
     private OpenApiOperation operation(
             JsonNode document,
             JsonNode pathItem,

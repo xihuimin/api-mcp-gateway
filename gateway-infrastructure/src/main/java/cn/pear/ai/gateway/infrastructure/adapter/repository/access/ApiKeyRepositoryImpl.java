@@ -7,7 +7,9 @@ import cn.pear.ai.gateway.domain.support.constant.BizErrorCodeEnum;
 import cn.pear.ai.gateway.domain.support.exception.BizException;
 import cn.pear.ai.gateway.infrastructure.dao.mapper.access.UserApiKeyGatewayMapper;
 import cn.pear.ai.gateway.infrastructure.dao.mapper.access.UserApiKeyMapper;
+import cn.pear.ai.gateway.infrastructure.dao.po.access.GatewayPO;
 import cn.pear.ai.gateway.infrastructure.dao.po.access.UserApiKeyPO;
+import cn.pear.ai.gateway.infrastructure.dao.projection.access.ActiveKeyRow;
 
 import lombok.RequiredArgsConstructor;
 
@@ -32,10 +34,22 @@ public class ApiKeyRepositoryImpl implements ApiKeyRepository {
 
     @Override
     public Optional<ApiKeyGrant> authorize(byte[] digest, String gateway, LocalDateTime now) {
-        return Optional.ofNullable(userApiKeyMapper.authorize(digest, gateway, now))
-                .map(row -> new ApiKeyGrant(
-                        row.userId(), row.keyId(), row.gatewayName(), row.gatewayDesc(), row.serverVersion(),
-                        row.rateLimitPerHour()));
+        return grantInGateway(userApiKeyMapper.activeByDigest(digest, now), gateway);
+    }
+
+    @Override
+    public Optional<ApiKeyGrant> currentGrant(long userId, long keyId, String gateway, LocalDateTime now) {
+        return grantInGateway(userApiKeyMapper.activeById(userId, keyId, now), gateway);
+    }
+
+    private Optional<ApiKeyGrant> grantInGateway(ActiveKeyRow key, String gateway) {
+        if (key == null) {
+            return Optional.empty();
+        }
+        GatewayPO target = userApiKeyMapper.grantedGateway(key.userId(), key.keyId(), gateway);
+        return Optional.of(new ApiKeyGrant(key.userId(), key.keyId(), target == null ? null : target.getGatewayName(),
+                target == null ? null : target.getGatewayDesc(), target == null ? null : target.getServerVersion(),
+                key.rateLimitPerHour()));
     }
 
     @Override

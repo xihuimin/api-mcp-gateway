@@ -6,7 +6,7 @@
 
 ## 功能
 
-- 支持通过文件或 URL 导入 JSON 或 YAML 格式的 OpenAPI 3.0 和 3.1，将受支持的操作发布为 MCP 工具，包括带标量数组查询参数的操作。
+- 支持通过文件或 URL 导入 JSON 或 YAML 格式的 OpenAPI 3.0 和 3.1，将受支持的操作发布到端点目录，包括带标量数组查询参数的操作。
 - 使用 MCP Streamable HTTP 发现工具并调用下游 API。每个 POST 请求只接受一个 JSON-RPC 对象。传入数组会返回错误码 `-32600`。
 - 在管理台配置网关、管理导入来源、启停工具，并为 API Key 设置网关授权。Redis 保存 MCP 会话，并按 Key 执行小时配额。
 - 在工具详情中查看 OpenAPI 原始操作和 MCP 输入 Schema。配置模型后可使用管理台的 AI 工具调试。
@@ -60,11 +60,13 @@ npm ci && npm run dev
 
 1. 打开管理台，使用已配置的管理员凭据登录。
 2. 创建并启用网关。在导入窗口填写来源标识，例如 `petstore`，再上传 Petstore 示例 [`petstore-openapi.yaml`](examples/petstore-openapi.yaml)。该示例包含读写操作。创建只授权给该网关的 API Key。
-3. 用支持 Streamable HTTP 的 MCP 客户端连接 `http://127.0.0.1:8080/mcp/<gateway-id>`，以 Bearer 方式传入 Key。列出工具后，传入 `{"status":"sold"}` 调用 `findPetsByStatus`。结果取决于公开 Petstore 服务。
+3. 用支持 Streamable HTTP 的 MCP 客户端连接 `http://127.0.0.1:8080/mcp/<gateway-id>`，以 Bearer 方式传入 Key。`tools/list` 返回 `get_api_info` 和 `execute_api`。以 `{"source":"petstore","keyword":"findPetsByStatus"}` 调用 `get_api_info`，复制结果中的字符串 `endpoint_id`，再以 `{"endpoint_id":"<id>","arguments":{"status":"sold"}}` 调用 `execute_api`。结果取决于公开 Petstore 服务。
 
 管理台的开发和部署见 [前端指南](gateway-web/README.zh-CN.md)。
 
 ## 使用范围
+
+`get_api_info` 和 `execute_api` 共用 API Key 的小时调用额度。列来源、搜索、每次翻页和查详情各计一次。请求通过 MCP 工具调用格式校验后，网关先扣一次额度，再校验工具参数。端点 ID 无效或端点已不可用时，该次调用也计入额度。调用未知工具名也计一次。额度耗尽时，网关在读取目录或端点前返回限流结果。每次读取都在同一快照中检查 Key 授权和端点发布状态。
 
 API Key 可访问获授权网关中的所有可用工具。导入会发布规范中所有受支持的操作。如需缩小开放范围，可导入仅包含所需操作的规范，或在管理台逐个停用工具。Compose 本地环境绑定回环地址，对其他用户部署前请限制网关可访问的下游服务。
 

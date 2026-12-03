@@ -87,15 +87,14 @@ public class McpController {
             return respond(request.rejection(), responseType);
         }
 
-        McpClientIdentity client;
+        McpMessageResponse result;
         try {
-            client = accessAppService.authorize(authorization, gateway);
+            McpClientIdentity client = accessAppService.authorize(authorization, gateway);
+            result = mcpMessageAppService.handleMessage(new McpMessageCommand(request.message(), client, sessionId));
         } catch (BizException denied) {
             mcpMessageAppService.auditAuthorizationFailure(request.message(), gateway, denied);
             throw denied;
         }
-        McpMessageResponse result = mcpMessageAppService.handleMessage(
-                new McpMessageCommand(request.message(), client, sessionId));
         return respond(result, responseType);
     }
 

@@ -26,6 +26,16 @@ public interface ApiKeyAuthorizationService {
     ApiKeyGrant authorize(String bearer, String gateway);
 
     /**
+     * 在端点读快照内校验已认证的调用方仍有权访问目标网关。
+     *
+     * @param userId 凭据所有者
+     * @param keyId 已认证的凭据 ID
+     * @param gateway 目标网关
+     * @throws BizException 用户、凭据或网关授权已失效
+     */
+    void requireCurrentGrant(long userId, long keyId, String gateway);
+
+    /**
      * 为用户签发仅保存摘要的客户端 Key。
      *
      * @param userId 所有者主键

@@ -6,8 +6,8 @@ import java.util.Optional;
 /**
  * 携带调用已注册工具所需的信息。
  *
- * @param name 已注册的工具名称，使用工具目录中分配的最终名称
- * @param arguments 调用方传入的查询参数，键为工具声明的参数名
+ * @param name 已注册的工具名称，通用工具名由 tools/list 声明
+ * @param arguments 调用方传入的工具参数对象，执行时包含端点 ID 和业务实参
  *
  * @author LTWind
  * @date 2026/11/20

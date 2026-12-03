@@ -1,6 +1,9 @@
 package cn.pear.ai.gateway.infrastructure.dao;
 
 import cn.pear.ai.gateway.domain.protocol.model.valobj.BindingSerialization;
+import cn.pear.ai.gateway.domain.protocol.model.valobj.ToolBinding;
+import cn.pear.ai.gateway.domain.protocol.model.valobj.ToolBindingLocationEnum;
+import cn.pear.ai.gateway.infrastructure.dao.po.protocol.RequestBindingPO;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
@@ -8,6 +11,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 
 import org.springframework.stereotype.Component;
 
+import java.util.List;
 import java.util.Map;
 
 @Component
@@ -16,6 +20,12 @@ public class PublicationJson {
 
     public PublicationJson(ObjectMapper objectMapper) {
         this.objectMapper = objectMapper;
+    }
+
+    public List<ToolBinding> bindings(List<RequestBindingPO> rows) {
+        return rows.stream().map(row -> new ToolBinding(row.getArgumentPath(),
+                ToolBindingLocationEnum.valueOf(row.getLocation()), row.getDestination(),
+                binding(row.getSerialization()))).toList();
     }
 
     public BindingSerialization binding(String value) {

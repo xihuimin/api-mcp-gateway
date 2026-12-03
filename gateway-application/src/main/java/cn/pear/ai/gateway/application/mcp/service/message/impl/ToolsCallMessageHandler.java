@@ -2,26 +2,29 @@ package cn.pear.ai.gateway.application.mcp.service.message.impl;
 
 import cn.pear.ai.gateway.application.mcp.command.McpMessageCommand;
 import cn.pear.ai.gateway.application.mcp.constant.McpMethodEnum;
+import cn.pear.ai.gateway.application.mcp.service.McpEndpointReadAppService;
+import cn.pear.ai.gateway.application.mcp.service.message.ApiCatalogLookup;
 import cn.pear.ai.gateway.application.mcp.service.message.McpMessageHandler;
 import cn.pear.ai.gateway.application.support.logging.TraceConstants;
+import cn.pear.ai.gateway.domain.mcp.adapter.port.McpToolContentCodec;
+import cn.pear.ai.gateway.domain.mcp.model.valobj.GenericMcpTools;
+import cn.pear.ai.gateway.domain.mcp.model.valobj.McpEndpointCall;
 import cn.pear.ai.gateway.domain.mcp.model.valobj.McpClientIdentity;
 import cn.pear.ai.gateway.domain.mcp.model.valobj.McpMessageResponse;
 import cn.pear.ai.gateway.domain.mcp.model.valobj.McpRequestPayload;
 import cn.pear.ai.gateway.domain.mcp.model.valobj.McpToolCall;
+import cn.pear.ai.gateway.domain.protocol.exception.InvalidToolArgumentsException;
 import cn.pear.ai.gateway.domain.protocol.model.valobj.ToolExecution;
 import cn.pear.ai.gateway.domain.protocol.model.valobj.ToolRequestDefinition;
 import cn.pear.ai.gateway.domain.protocol.service.ToolBindingService;
-import cn.pear.ai.gateway.domain.support.adapter.port.DownstreamHttpPort;
 import cn.pear.ai.gateway.domain.support.model.valobj.BoundHttpRequest;
 import cn.pear.ai.gateway.domain.support.model.valobj.CallToolStatusEnum;
-import cn.pear.ai.gateway.domain.support.model.valobj.DownstreamResult;
+import cn.pear.ai.gateway.domain.support.service.DownstreamCallService;
 import cn.pear.ai.gateway.domain.support.model.valobj.ToolCallFailure;
 import cn.pear.ai.gateway.domain.support.model.valobj.ToolCallOutcome;
 import cn.pear.ai.gateway.domain.support.policy.LogIdentifier;
 import cn.pear.ai.gateway.domain.support.service.ToolCallAuditService;
 import cn.pear.ai.gateway.domain.support.service.ToolCallQuotaService;
-
-import com.fasterxml.jackson.databind.ObjectMapper;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -49,10 +52,12 @@ import java.util.Set;
 public class ToolsCallMessageHandler implements McpMessageHandler {
     private static final int INVALID_PARAMS = -32602;
 
-    private final ObjectMapper objectMapper;
+    private final McpToolContentCodec mcpToolContentCodec;
+    private final ApiCatalogLookup apiCatalogLookup;
+    private final McpEndpointReadAppService mcpEndpointReadAppService;
     private final ToolCallQuotaService toolCallQuotaService;
     private final ToolBindingService toolBindingService;
-    private final DownstreamHttpPort downstreamHttpPort;
+    private final DownstreamCallService downstreamCallService;
     private final ToolCallAuditService toolCallAuditService;
 
     @Override
@@ -83,49 +88,68 @@ public class ToolsCallMessageHandler implements McpMessageHandler {
     }
 
     /**
-     * 按授权网关加载工具，校验参数并记录下游调用结果。
+     * 目录查询和端点执行共用调用额度。执行端点时完成参数绑定、下游调用和审计。
      *
      * @param client 已通过逐请求校验的客户端身份
-     * @param command 当前用例的输入命令
-     * @return 工具执行或参数校验结果
+     * @param command MCP 工具名称及外层参数
+     * @return 目录或执行结果
      */
     public ToolCallOutcome callTool(McpClientIdentity client, McpToolCall command) {
         String traceId = MDC.get(TraceConstants.TRACE_ID_MDC_KEY);
-        // 先读取当前网关的执行快照，结束读事务后再访问额度存储和下游。
-        Optional<ToolExecution> snapshot = toolBindingService.findExecution(client.gateway(), command.name());
+        try {
+            // 按 Key 统一扣额，超限时在读取目录或端点之前返回。
+            Optional<ToolCallOutcome> rejection = toolCallQuotaService.acquire(client.keyId(), client.rateLimitPerHour());
+            if (rejection.isPresent()) {
+                return finish(client, command.name(), Map.of(), traceId, null, rejection.orElseThrow());
+            }
+            if (GenericMcpTools.GET_API_INFO.equals(command.name())) {
+                return apiCatalogLookup.lookup(client, command.arguments());
+            }
+
+            McpEndpointCall endpoint = GenericMcpTools.EXECUTE_API.equals(command.name())
+                    ? McpEndpointCall.from(command.arguments()) : null;
+            if (endpoint == null) {
+                return finish(client, command.name(), Map.of(), traceId, null, ToolCallOutcome.unknownTool());
+            }
+            return execute(client, endpoint, traceId);
+        } catch (InvalidToolArgumentsException invalid) {
+            return finish(client, command.name(), Map.of(), traceId, null,
+                    ToolCallOutcome.invalidArguments(invalid.getMessage()));
+        }
+    }
+
+    private ToolCallOutcome execute(McpClientIdentity client, McpEndpointCall endpoint, String traceId) {
+        Optional<ToolExecution> snapshot = mcpEndpointReadAppService.getExecution(client, endpoint.endpointId());
         if (snapshot.isEmpty()) {
-            return finish(client, command, traceId, null, ToolCallOutcome.unknownTool());
+            return finish(client, GenericMcpTools.EXECUTE_API, Map.of(), traceId, null,
+                    ToolCallOutcome.unavailableEndpoint());
         }
 
-        ToolExecution execution = snapshot.get();
-        // 未发布的工具不消耗额度，已发布的工具在扣额后才开始绑定和执行。
-        Optional<ToolCallOutcome> rejection = toolCallQuotaService.acquire(client.keyId(), client.rateLimitPerHour());
-        if (rejection.isPresent()) {
-            return finish(client, command, traceId, execution, rejection.get());
-        }
+        ToolExecution execution = snapshot.orElseThrow();
+        Map<String, Object> arguments = endpoint.arguments();
         ToolRequestDefinition definition = execution.tool();
         ToolCallOutcome outcome;
         try {
-            BoundHttpRequest request = toolBindingService.bind(definition, command.arguments());
-            DownstreamResult response = downstreamHttpPort.send(execution.sourceId(), request, definition.callOptions());
-            outcome = ToolCallOutcome.fromDownstream(response);
+            BoundHttpRequest request = toolBindingService.bind(definition, arguments);
+            outcome = downstreamCallService.call(execution.sourceId(), request, definition.callOptions());
+        } catch (InvalidToolArgumentsException invalid) {
+            outcome = ToolCallOutcome.invalidArguments(invalid.getMessage());
         } catch (IllegalArgumentException invalid) {
             outcome = ToolCallOutcome.invalidArguments();
         }
-        return finish(client, command, traceId, execution, outcome);
+        return finish(client, execution.toolName(), arguments, traceId, execution, outcome);
     }
 
-    private ToolCallOutcome finish(McpClientIdentity client, McpToolCall command, String traceId,
+    private ToolCallOutcome finish(McpClientIdentity client, String name, Map<String, Object> arguments, String traceId,
             ToolExecution execution, ToolCallOutcome outcome) {
         String gateway = LogIdentifier.safe(client.gateway());
         ToolCallAuditService.Call call = new ToolCallAuditService.Call(traceId, gateway == null ? "[REDACTED]" : gateway,
-                client.userId(), client.keyId(), execution == null ? null : execution.toolId(),
-                LogIdentifier.safe(command.name()));
+                client.userId(), client.keyId(), execution == null ? null : execution.toolId(), LogIdentifier.safe(name));
         log.info("Tool call completed: gateway={}, userId={}, keyId={}, toolId={}, toolName={}, "
                         + "status={}, errorCode={}, downstreamStatus={}",
                 gateway, call.userId(), call.keyId(), call.toolId(), execution == null ? null : call.toolName(),
                 outcome.auditStatus(), outcome.errorCode(), outcome.downstreamStatus());
-        toolCallAuditService.record(call, outcome, command.arguments(),
+        toolCallAuditService.record(call, outcome, arguments,
                 execution == null ? Set.of() : execution.sensitiveArguments());
         return outcome;
     }
@@ -154,6 +178,6 @@ public class ToolsCallMessageHandler implements McpMessageHandler {
         if (!failure.invalidFields().isEmpty()) {
             detail.put("invalidFields", failure.invalidFields());
         }
-        return objectMapper.valueToTree(detail).toString();
+        return mcpToolContentCodec.text(detail);
     }
 }

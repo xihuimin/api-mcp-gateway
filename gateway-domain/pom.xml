@@ -12,9 +12,13 @@
 
     <artifactId>gateway-domain</artifactId>
     <name>gateway-domain</name>
-    <description>Pure-Java domain layer. Must not depend on Spring, MyBatis or any framework.</description>
+    <description>Domain models, service contracts and component-scanned domain services.</description>
 
     <dependencies>
+        <dependency>
+            <groupId>org.springframework</groupId>
+            <artifactId>spring-context</artifactId>
+        </dependency>
         <dependency>
             <groupId>org.junit.jupiter</groupId>
             <artifactId>junit-jupiter</artifactId>

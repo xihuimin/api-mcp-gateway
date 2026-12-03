@@ -106,10 +106,15 @@ public class GatewayGlobalException {
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiErrorResponse> unexpected(Exception e, HttpServletRequest request) {
         Throwable cause = NestedExceptionUtils.getMostSpecificCause(e);
+        // 异常消息可能包含请求数据，日志中只保留异常类型和根因栈帧。
+        StringBuilder rootCauseStack = new StringBuilder(cause.getClass().getName());
+        for (StackTraceElement frame : cause.getStackTrace()) {
+            rootCauseStack.append(System.lineSeparator()).append("\tat ").append(frame);
+        }
         log.error(
-                "Gateway request failed: route={}, exception={}, rootCause={}, stack={}",
+                "Gateway request failed: route={}, exception={}, rootCause={}",
                 request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE),
-                e.getClass().getName(), cause.getClass().getName(), cause.getStackTrace());
+                e.getClass().getName(), rootCauseStack);
         BizErrorCodeEnum error = BizErrorCodeEnum.INTERNAL_ERROR;
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                 .body(new ApiErrorResponse(

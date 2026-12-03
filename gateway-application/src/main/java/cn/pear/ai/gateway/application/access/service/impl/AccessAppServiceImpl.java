@@ -18,6 +18,7 @@ import cn.pear.ai.gateway.domain.support.model.valobj.ToolCallQuotaDefaults;
 import lombok.RequiredArgsConstructor;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
@@ -85,6 +86,7 @@ public class AccessAppServiceImpl implements AccessAppService {
      * @return 当前查询得到的凭据及目标网关身份
      */
     @Override
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public McpClientIdentity authorize(String bearer, String gateway) {
         ApiKeyGrant grant = apiKeyAuthorizationService.authorize(bearer, gateway);
         return new McpClientIdentity(

@@ -13,6 +13,8 @@ import java.util.List;
  * @date 2026/11/21
  */
 public interface RequestBindingMapper {
+    List<RequestBindingPO> bindings(long operationId);
+
     void deleteBindings(long operationId);
 
     void insertBindings(@Param("rows") List<RequestBindingPO> rows);

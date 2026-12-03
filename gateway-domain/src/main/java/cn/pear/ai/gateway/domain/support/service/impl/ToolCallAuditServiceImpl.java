@@ -7,6 +7,7 @@ import cn.pear.ai.gateway.domain.support.model.valobj.ToolCallOutcome;
 import cn.pear.ai.gateway.domain.support.policy.LogIdentifier;
 import cn.pear.ai.gateway.domain.support.policy.ToolCallAuditPolicy;
 import cn.pear.ai.gateway.domain.support.service.ToolCallAuditService;
+import org.springframework.stereotype.Service;
 
 import java.util.Map;
 import java.util.Set;
@@ -17,6 +18,7 @@ import java.util.Set;
  * @author LTWind
  * @date 2026/12/02
  */
+@Service
 public class ToolCallAuditServiceImpl implements ToolCallAuditService {
     private final ToolCallLogRepository toolCallLogRepository;
     private final ToolCallAuditPolicy toolCallAuditPolicy;

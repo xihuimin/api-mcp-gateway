@@ -2,6 +2,7 @@ package cn.pear.ai.gateway.domain.mcp.service.impl;
 
 import cn.pear.ai.gateway.domain.mcp.adapter.repository.McpSessionRepository;
 import cn.pear.ai.gateway.domain.mcp.service.McpSessionService;
+import org.springframework.stereotype.Service;
 
 import java.util.UUID;
 
@@ -11,6 +12,7 @@ import java.util.UUID;
  * @author LTWind
  * @date 2026/11/25
  */
+@Service
 public class McpSessionServiceImpl implements McpSessionService {
     private final McpSessionRepository mcpSessionRepository;
 

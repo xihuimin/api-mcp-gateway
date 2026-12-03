@@ -1,7 +1,8 @@
 package cn.pear.ai.gateway.infrastructure.dao.mapper.access;
 
 import cn.pear.ai.gateway.infrastructure.dao.po.access.UserApiKeyPO;
-import cn.pear.ai.gateway.infrastructure.dao.projection.access.GrantRow;
+import cn.pear.ai.gateway.infrastructure.dao.projection.access.ActiveKeyRow;
+import cn.pear.ai.gateway.infrastructure.dao.po.access.GatewayPO;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -13,7 +14,11 @@ import java.util.List;
  * @date 2026/11/21
  */
 public interface UserApiKeyMapper {
-    GrantRow authorize(byte[] digest, String gateway, LocalDateTime now);
+    ActiveKeyRow activeByDigest(byte[] digest, LocalDateTime now);
+
+    ActiveKeyRow activeById(long userId, long keyId, LocalDateTime now);
+
+    GatewayPO grantedGateway(long userId, long keyId, String gateway);
 
     void insertKey(UserApiKeyPO row);
 

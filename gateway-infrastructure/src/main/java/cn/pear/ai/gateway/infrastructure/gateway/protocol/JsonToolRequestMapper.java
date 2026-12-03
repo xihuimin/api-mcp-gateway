@@ -1,6 +1,7 @@
 package cn.pear.ai.gateway.infrastructure.gateway.protocol;
 
 import cn.pear.ai.gateway.domain.protocol.adapter.port.ToolRequestMapper;
+import cn.pear.ai.gateway.domain.protocol.exception.InvalidToolArgumentsException;
 import cn.pear.ai.gateway.domain.protocol.model.valobj.BindingSerialization;
 import cn.pear.ai.gateway.domain.protocol.model.valobj.ToolBinding;
 import cn.pear.ai.gateway.domain.protocol.model.valobj.ToolBindingLocationEnum;
@@ -110,7 +111,8 @@ public class JsonToolRequestMapper implements ToolRequestMapper {
                 case PATH -> {
                     String segment = value.asText();
                     if (segment.equals(".") || segment.equals("..") || segment.isEmpty()) {
-                        throw new IllegalArgumentException("Invalid path segment");
+                        throw new InvalidToolArgumentsException("arguments" + binding.argumentPath()
+                                + ": supply a non-empty path segment other than . or ..");
                     }
                     // 将值里的斜杠按数据编码，使实参始终占用一个路径段。
                     path = path.replace("{" + name + "}", encode(segment).replace("+", "%20"));
@@ -177,7 +179,8 @@ public class JsonToolRequestMapper implements ToolRequestMapper {
             String encoded = encodeQueryArrayComponent(item.asText());
             // 空格与竖线作为分隔符时也要编码，编码后无法区分它们在元素内的用法。
             if (encoded.contains(delimiter)) {
-                throw new IllegalArgumentException("Query array item contains its delimiter");
+                throw new InvalidToolArgumentsException("arguments" + binding.argumentPath()
+                        + ": remove the separator from the array item");
             }
             items.add(encoded);
         }

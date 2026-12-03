@@ -14,8 +14,8 @@ import java.util.Optional;
  * @date 2026/12/02
  */
 public interface ToolBindingService {
-    /** 按授权网关与发布名读取当前可执行的定义，读取完成即结束快照事务。 */
-    Optional<ToolExecution> findExecution(String gateway, String name);
+    /** 按授权网关与端点 ID读取当前可执行的定义，读取完成即结束快照事务。 */
+    Optional<ToolExecution> findExecution(String gateway, long endpointId);
 
     /** 使用已发布的 Schema 校验参数，并按绑定规则构造下游请求。 */
     BoundHttpRequest bind(ToolRequestDefinition definition, Map<String, Object> arguments);

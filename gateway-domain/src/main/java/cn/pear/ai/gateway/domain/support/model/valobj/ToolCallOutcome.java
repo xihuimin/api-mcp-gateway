@@ -24,6 +24,14 @@ public record ToolCallOutcome(
         return new ToolCallOutcome(CallToolStatusEnum.UNKNOWN_TOOL, "Unknown tool");
     }
 
+    public static ToolCallOutcome unavailableEndpoint() {
+        return new ToolCallOutcome(CallToolStatusEnum.UNKNOWN_TOOL, "Endpoint unavailable");
+    }
+
+    public static ToolCallOutcome invalidArguments(String hint) {
+        return new ToolCallOutcome(CallToolStatusEnum.INVALID_ARGUMENTS, hint);
+    }
+
     public static ToolCallOutcome invalidArguments() {
         return new ToolCallOutcome(CallToolStatusEnum.INVALID_ARGUMENTS, "Invalid tool arguments");
     }

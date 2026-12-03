@@ -6,7 +6,7 @@ An OpenAPI-to-MCP gateway built with Java 17 and Spring Boot, with a Vue managem
 
 ## Features
 
-- Import OpenAPI 3.0 or 3.1 in JSON or YAML from a file or URL. Publish supported operations as MCP tools, including operations with scalar array query parameters.
+- Import OpenAPI 3.0 or 3.1 in JSON or YAML from a file or URL. Publish supported operations in the endpoint catalog, including operations with scalar array query parameters.
 - Use MCP Streamable HTTP to discover tools and call downstream APIs. Each POST accepts one JSON-RPC object. A top-level array returns JSON-RPC error `-32600`.
 - Manage gateways, imported sources, tool availability, and gateway-scoped API keys in the console. Redis stores MCP sessions and enforces hourly quotas per key.
 - Inspect the original OpenAPI operation and MCP input schema for each tool. Configure a model to use the console’s AI tool debugger.
@@ -60,11 +60,13 @@ Both options use `http://127.0.0.1:8080` as the default gateway API address.
 
 1. Open the console and sign in with the admin credentials you configured.
 2. Create a gateway and leave it enabled. In the import dialog, enter a source identifier such as `petstore` and upload the Petstore example [`petstore-openapi.yaml`](examples/petstore-openapi.yaml). The example includes read and write operations. Issue an API key scoped to that gateway.
-3. Connect an MCP Streamable HTTP client to `http://127.0.0.1:8080/mcp/<gateway-id>` using the key as a Bearer token. List the tools and run `findPetsByStatus` with `{"status":"sold"}`. The result depends on the public Petstore service.
+3. Connect an MCP Streamable HTTP client to `http://127.0.0.1:8080/mcp/<gateway-id>` using the key as a Bearer token. `tools/list` returns `get_api_info` and `execute_api`. Call `get_api_info` with `{"source":"petstore","keyword":"findPetsByStatus"}` and copy the returned string `endpoint_id`. Call `execute_api` with `{"endpoint_id":"<id>","arguments":{"status":"sold"}}`. The result depends on the public Petstore service.
 
 For console development and deployment, see the [frontend guide](gateway-web/README.md).
 
 ## Scope
+
+`get_api_info` and `execute_api` share the API key’s hourly quota. Listing sources, searching, fetching another page, and looking up endpoint details each use one call. Once a request passes the MCP tool-call format check, the gateway charges one call before validating the tool arguments. An invalid endpoint ID or an unavailable endpoint still counts. An unknown tool name also uses one call. When the quota is exhausted, the gateway returns a rate-limit error before reading the catalog or endpoint. Each read checks the current key grant and endpoint publication in the same snapshot.
 
 An API key can access all available tools in its authorized gateways. Import publishes every supported operation in the document. To limit exposure, import a document containing only the intended operations or disable individual tools in the console. Keep the local Compose deployment bound to loopback, and restrict which services it can reach before deploying it for other users.
 

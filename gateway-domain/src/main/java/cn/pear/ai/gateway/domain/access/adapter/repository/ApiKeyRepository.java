@@ -15,7 +15,7 @@ import java.util.Optional;
  */
 public interface ApiKeyRepository {
     /**
-     * 从同一查询检查凭据、有效期、用户和目标网关授权。
+     * 在当前快照中检查凭据、有效期、用户和目标网关授权。
      *
      * @param digest 用于唯一查找的 SHA-256 摘要
      * @param gateway 目标网关标识
@@ -23,6 +23,17 @@ public interface ApiKeyRepository {
      * @return 凭据和授权网关信息，凭据无效时为空
      */
     Optional<ApiKeyGrant> authorize(byte[] digest, String gateway, LocalDateTime now);
+
+    /**
+     * 根据本次请求已验证的身份重新读取当前授权。
+     *
+     * @param userId 凭据所有者
+     * @param keyId 已认证的凭据 ID
+     * @param gateway 本次请求的目标网关
+     * @param now 判定有效期的 UTC 时间
+     * @return 当前凭据和授权网关信息，凭据无效时为空
+     */
+    Optional<ApiKeyGrant> currentGrant(long userId, long keyId, String gateway, LocalDateTime now);
 
     /**
      * 在同一事务中保存用户凭据及其初始授权。

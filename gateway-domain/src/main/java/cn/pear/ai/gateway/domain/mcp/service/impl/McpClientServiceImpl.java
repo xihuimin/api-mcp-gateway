@@ -4,6 +4,7 @@ import cn.pear.ai.gateway.domain.mcp.adapter.port.McpSyncClient;
 import cn.pear.ai.gateway.domain.mcp.model.valobj.McpCallResult;
 import cn.pear.ai.gateway.domain.mcp.model.valobj.McpTool;
 import cn.pear.ai.gateway.domain.mcp.service.McpClientService;
+import org.springframework.stereotype.Service;
 
 import java.util.List;
 
@@ -13,6 +14,7 @@ import java.util.List;
  * @author LTWind
  * @date 2026/12/02
  */
+@Service
 public class McpClientServiceImpl implements McpClientService {
     private final McpSyncClient mcpSyncClient;
 

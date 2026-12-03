@@ -1,41 +1,37 @@
 package cn.pear.ai.gateway.domain.access.service;
 
-import static cn.pear.ai.gateway.domain.support.constant.BizErrorCodeEnum.UNAUTHENTICATED;
-
-import cn.pear.ai.gateway.domain.access.adapter.port.PasswordHashPort;
-import cn.pear.ai.gateway.domain.access.adapter.repository.AccountRepository;
 import cn.pear.ai.gateway.domain.support.exception.BizException;
 
-public class AccountAuthenticationService {
-    private final AccountRepository accountRepository;
-    private final PasswordHashPort passwordHashPort;
+/**
+ * 管理后台账户的初始化、登录和启用状态校验。
+ *
+ * @author LTWind
+ * @date 2026/12/03
+ */
+public interface AccountAuthenticationService {
+    /**
+     * 按需创建后台账户，保留已有账户的密码。
+     *
+     * @param username 登录名
+     * @param password 初始密码
+     */
+    void provision(String username, String password);
 
-    public AccountAuthenticationService(
-            AccountRepository accountRepository, PasswordHashPort passwordHashPort) {
-        this.accountRepository = accountRepository;
-        this.passwordHashPort = passwordHashPort;
-    }
+    /**
+     * 校验登录凭据并取得账户标识。
+     *
+     * @param username 登录名
+     * @param password 待验证的密码
+     * @return 已认证账户的主键
+     * @throws BizException 账户不可用或密码错误
+     */
+    long login(String username, String password);
 
-    public void provision(String username, String password) {
-        if (accountRepository.account(username).isEmpty()) {
-            accountRepository.createAccount(username, passwordHashPort.create(password));
-        }
-    }
-
-    public long login(String username, String password) {
-        var account =
-                accountRepository
-                        .account(username)
-                        .orElseThrow(() -> new BizException(UNAUTHENTICATED));
-        if (!passwordHashPort.matches(password, account.passwordHash())) {
-            throw new BizException(UNAUTHENTICATED);
-        }
-        return account.id();
-    }
-
-    public void requireActive(long userId) {
-        if (!accountRepository.active(userId)) {
-            throw new BizException(UNAUTHENTICATED);
-        }
-    }
+    /**
+     * 校验会话所属账户仍处于启用状态。
+     *
+     * @param userId 账户主键
+     * @throws BizException 账户不存在或已停用
+     */
+    void requireActive(long userId);
 }

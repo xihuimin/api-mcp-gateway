@@ -6,6 +6,7 @@ import cn.pear.ai.gateway.domain.support.exception.BizException;
 import cn.pear.ai.gateway.domain.support.model.valobj.ToolCallErrorCodeEnum;
 import cn.pear.ai.gateway.domain.support.model.valobj.ToolCallOutcome;
 import cn.pear.ai.gateway.domain.support.service.ToolCallQuotaService;
+import org.springframework.stereotype.Service;
 
 import java.util.Optional;
 import java.util.OptionalLong;
@@ -16,6 +17,7 @@ import java.util.OptionalLong;
  * @author LTWind
  * @date 2026/12/02
  */
+@Service
 public class ToolCallQuotaServiceImpl implements ToolCallQuotaService {
     private final ToolCallQuotaGateway toolCallQuotaGateway;
 

@@ -1,14 +1,26 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="cn.pear.ai.gateway.infrastructure.dao.mapper.access.UserApiKeyMapper">
-    <select id="authorize" resultType="cn.pear.ai.gateway.infrastructure.dao.projection.access.GrantRow">
-        SELECT k.user_id, k.id AS key_id, g.gateway_name, g.gateway_desc, g.server_version, k.rate_limit_per_hour
+    <sql id="activeKey">
+        SELECT k.user_id, k.id AS key_id, k.rate_limit_per_hour
         FROM mcp_user_api_key k
         JOIN mcp_user u ON u.id = k.user_id AND u.status = 1
-        LEFT JOIN mcp_user_api_key_gateway s ON s.api_key_id = k.id AND s.gateway_id = #{gateway}
-        LEFT JOIN mcp_gateway g ON g.gateway_id = s.gateway_id AND g.user_id = k.user_id AND g.status = 1
-        WHERE k.key_hash = #{digest} AND k.status = 1
-          AND (k.expire_time IS NULL OR k.expire_time &gt; #{now})
+        WHERE k.status = 1 AND (k.expire_time IS NULL OR k.expire_time &gt; #{now})
+    </sql>
+
+    <select id="activeByDigest" resultType="cn.pear.ai.gateway.infrastructure.dao.projection.access.ActiveKeyRow">
+        <include refid="activeKey"/> AND k.key_hash = #{digest}
+    </select>
+
+    <select id="activeById" resultType="cn.pear.ai.gateway.infrastructure.dao.projection.access.ActiveKeyRow">
+        <include refid="activeKey"/> AND k.id = #{keyId} AND k.user_id = #{userId}
+    </select>
+
+    <select id="grantedGateway" resultType="cn.pear.ai.gateway.infrastructure.dao.po.access.GatewayPO">
+        SELECT g.gateway_name, g.gateway_desc, g.server_version
+        FROM mcp_user_api_key_gateway s
+        JOIN mcp_gateway g ON g.gateway_id = s.gateway_id AND g.user_id = #{userId} AND g.status = 1
+        WHERE s.api_key_id = #{keyId} AND s.gateway_id = #{gateway}
     </select>
 
     <insert id="insertKey" useGeneratedKeys="true" keyProperty="id">

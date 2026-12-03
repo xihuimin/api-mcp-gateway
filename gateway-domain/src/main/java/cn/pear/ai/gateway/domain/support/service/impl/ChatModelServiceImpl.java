@@ -6,6 +6,7 @@ import cn.pear.ai.gateway.domain.support.exception.BizException;
 import cn.pear.ai.gateway.domain.support.model.valobj.ChatMessage;
 import cn.pear.ai.gateway.domain.support.model.valobj.ChatToolDefinition;
 import cn.pear.ai.gateway.domain.support.service.ChatModelService;
+import org.springframework.stereotype.Service;
 
 import java.util.List;
 
@@ -15,6 +16,7 @@ import java.util.List;
  * @author LTWind
  * @date 2026/12/02
  */
+@Service
 public class ChatModelServiceImpl implements ChatModelService {
     private final ChatModel chatModel;
 

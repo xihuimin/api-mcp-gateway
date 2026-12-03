@@ -1,31 +1,74 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="cn.pear.ai.gateway.infrastructure.dao.mapper.mcp.McpToolCatalogMapper">
-    <sql id="availableInGateway">
+    <sql id="activeTargetsInGateway">
+        FROM mcp_api_source s
+        JOIN mcp_gateway g ON g.gateway_id = s.gateway_id AND g.status = 1
+        JOIN mcp_http_target h ON h.source_id = s.id
+        WHERE s.gateway_id = #{gateway} AND s.status = 1
+    </sql>
+
+    <sql id="publishedOperations">
+        FROM mcp_gateway_tool t
         JOIN mcp_source_operation o ON o.operation_id = t.operation_id AND o.present_in_source = 1
-        JOIN mcp_api_source s ON s.id = o.source_id AND s.gateway_id = t.gateway_id AND s.status = 1
-        JOIN mcp_http_target h ON h.id = o.target_id AND h.source_id = s.id
-        JOIN mcp_gateway g ON g.gateway_id = t.gateway_id AND g.status = 1
         WHERE t.gateway_id = #{gateway} AND t.status = 1
     </sql>
 
-    <select id="list" resultType="cn.pear.ai.gateway.infrastructure.dao.projection.mcp.ToolDescriptionRow">
-        SELECT t.tool_name AS name,
-               t.tool_description AS description,
-               t.input_schema
-        FROM mcp_gateway_tool t
-        <include refid="availableInGateway"/>
-        ORDER BY t.tool_name
+    <sql id="inActiveTargets">
+        AND (o.source_id, o.target_id) IN
+        <foreach collection="targets" item="target" open="(" separator="," close=")">
+            (#{target.sourceId}, #{target.targetId})
+        </foreach>
+    </sql>
+
+    <select id="activeTargets" resultType="cn.pear.ai.gateway.infrastructure.dao.projection.mcp.CatalogTargetRow">
+        SELECT s.id AS source_id, h.id AS target_id, s.source_code AS source
+        <include refid="activeTargetsInGateway"/>
+        <if test="source != null">AND s.source_code = #{source}</if>
+        ORDER BY s.source_code
     </select>
 
-    <select id="findExecution" resultType="cn.pear.ai.gateway.infrastructure.dao.projection.mcp.ToolExecutionRow">
-        SELECT t.tool_id, s.id AS source_id,
-               t.input_schema, o.http_method AS method, o.path_template AS path, h.base_url,
-               h.default_options AS defaults,
-               o.call_options AS overrides, b.argument_path, b.location, b.destination, b.serialization
-        FROM mcp_gateway_tool t
-        LEFT JOIN mcp_request_binding b ON b.operation_id = t.operation_id
-        <include refid="availableInGateway"/> AND t.tool_name = #{name}
-        ORDER BY b.id
+    <select id="publishedSourceIds" resultType="long">
+        SELECT DISTINCT o.source_id
+        <include refid="publishedOperations"/>
+        <include refid="inActiveTargets"/>
+    </select>
+
+    <select id="search" resultType="cn.pear.ai.gateway.infrastructure.dao.projection.mcp.CatalogEndpointRow">
+        SELECT t.tool_id, o.source_id, o.http_method AS method, o.path_template AS path, t.tool_description AS description
+        <include refid="publishedOperations"/>
+        <include refid="inActiveTargets"/>
+        AND t.tool_id &gt; #{search.after}
+        <if test="keywordPattern != null">
+            AND (t.tool_name LIKE #{keywordPattern} ESCAPE '!' OR t.tool_description LIKE #{keywordPattern} ESCAPE '!'
+                OR o.path_template LIKE #{keywordPattern} ESCAPE '!')
+        </if>
+        <if test="search.tag != null">
+            AND EXISTS (SELECT 1 FROM mcp_operation_tag tag
+                        WHERE tag.operation_id = o.operation_id AND tag.tag_name = #{search.tag})
+        </if>
+        ORDER BY t.tool_id LIMIT #{fetchSize}
+    </select>
+
+    <select id="publishedEndpoint" resultType="cn.pear.ai.gateway.infrastructure.dao.projection.mcp.ToolExecutionRow">
+        SELECT t.tool_id, t.tool_name, o.operation_id, o.source_id, o.target_id, o.http_method AS method,
+               o.path_template AS path, t.tool_description AS description, t.input_schema, o.call_options AS overrides
+        <include refid="publishedOperations"/>
+        AND t.tool_id = #{endpointId}
+    </select>
+
+    <sql id="endpointTarget">
+        <include refid="activeTargetsInGateway"/>
+        AND s.id = #{sourceId} AND h.id = #{targetId}
+    </sql>
+
+    <select id="document" resultType="cn.pear.ai.gateway.infrastructure.dao.projection.mcp.CatalogDocumentRow">
+        SELECT s.source_code AS source, s.source_content AS document
+        <include refid="endpointTarget"/>
+    </select>
+
+    <select id="executionTarget" resultType="cn.pear.ai.gateway.infrastructure.dao.projection.mcp.ExecutionTargetRow">
+        SELECT h.base_url, h.default_options AS defaults
+        <include refid="endpointTarget"/>
     </select>
 </mapper>
