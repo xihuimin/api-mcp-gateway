@@ -4,6 +4,12 @@
 
 基于 Java 17 和 Spring Boot 的 OpenAPI 转 MCP 网关，附带 Vue 管理台。
 
+## Petstore 实操演示
+
+[![播放 Petstore 实操演示，在管理台「AI 工具调试」中查看模型回答和 MCP 工具调用明细](docs/media/petstore-demo.png)](docs/media/petstore-demo.mp4)
+
+在管理台导入 Petstore 规范后，打开「AI 工具调试」，请 `deepseek-flash` 查询已售出的宠物。右侧的调用明细展示了模型如何用 `get_api_info` 找到 `findPetsByStatus`，再将返回的端点 ID 传给 `execute_api`。[观看 40 秒演示](docs/media/petstore-demo.mp4)。
+
 ## 功能
 
 - **两个 MCP 工具覆盖整个 API 目录。** 无论发布多少个业务端点，`tools/list` 始终只返回两个工具定义，客户端按需读取端点的输入 Schema。

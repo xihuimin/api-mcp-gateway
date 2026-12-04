@@ -48,7 +48,7 @@ When creating an API key, select the gateways it can access and choose the defau
 
 ## AI tool debugging
 
-Select an enabled gateway, select **AI tool debugging** (`AI 工具调试`) from its three-dot menu, and enter an MCP API key authorized for that gateway. The console shows the configured model. Each reply lists any tool calls with their arguments, results, and durations. The debugger discovers and calls published tools through the MCP endpoint using this key.
+Select an enabled gateway, select **AI tool debugging** (`AI 工具调试`) from its three-dot menu, and enter an MCP API key authorized for that gateway. Connection settings show the configured model. Type a question or select the API sources example, then send it. Select the tool calls beneath any reply to inspect its arguments, results, duration, and error codes. On narrow screens, switch between the conversation and tool calls. Clearing the conversation removes its messages, draft, and traces and keeps the entered key. The debugger discovers and calls published tools through the MCP endpoint using this key.
 
 Configure the model name, service credential, and endpoint on the backend. The model service must support tool calling through Chat Completions. For Docker Compose, set the variables in the repository root's `.env`. When running the JAR directly or starting from an IDE, set them in the backend process environment.
 

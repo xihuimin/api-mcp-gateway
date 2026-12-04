@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import {
   ElAlert, ElButton, ElDialog, ElDropdown, ElDropdownItem, ElDropdownMenu, ElIcon, ElInput, ElMessage, ElOption, ElPagination,
@@ -10,8 +10,9 @@ import { api, errorText } from './api'
 import type { Gateway, Source, Tool } from './api'
 import ImportDialog from './ImportDialog.vue'
 import McpConfigDialog from './McpConfigDialog.vue'
-import ChatDialog from './ChatDialog.vue'
 import { useCompactLayout } from './useCompactLayout'
+
+const ChatDialog = defineAsyncComponent(() => import('./ChatDialog.vue'))
 
 const props = defineProps<{ gateways: Gateway[]; refreshGateways: () => Promise<void> }>()
 const route = useRoute()
