@@ -196,15 +196,15 @@ public class AccessAppServiceImpl implements AccessAppService {
     }
 
     /**
-     * 撤销当前用户的指定凭据。
+     * 永久删除当前用户的凭据及其网关授权。
      *
      * @param userId 当前用户记录主键
      * @param keyId 用户凭据记录主键
      */
     @Override
     @Transactional
-    public void revoke(long userId, long keyId) {
-        apiKeyAuthorizationService.revoke(userId, keyId);
+    public void deleteKey(long userId, long keyId) {
+        apiKeyAuthorizationService.deleteKey(userId, keyId);
     }
 
     /**

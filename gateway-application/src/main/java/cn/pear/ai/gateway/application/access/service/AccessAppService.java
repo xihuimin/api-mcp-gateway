@@ -128,12 +128,12 @@ public interface AccessAppService {
     List<String> scope(long userId, long keyId);
 
     /**
-     * 撤销当前用户的指定凭据。
+     * 永久删除当前用户的凭据及其网关授权。
      *
      * @param userId 当前用户记录主键
      * @param keyId 用户凭据记录主键
      */
-    void revoke(long userId, long keyId);
+    void deleteKey(long userId, long keyId);
 
     /**
      * 列出当前用户可展示的凭据元数据。

@@ -28,7 +28,7 @@ public interface UserApiKeyMapper {
 
     void setRateLimit(long userId, long keyId, Long rateLimitPerHour);
 
-    void revoke(long userId, long keyId);
+    int deleteKey(long userId, long keyId);
 
     List<UserApiKeyPO> keys(long userId);
 }

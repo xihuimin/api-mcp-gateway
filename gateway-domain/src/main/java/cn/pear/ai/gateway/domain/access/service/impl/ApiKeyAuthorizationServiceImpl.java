@@ -93,8 +93,8 @@ public class ApiKeyAuthorizationServiceImpl implements ApiKeyAuthorizationServic
     }
 
     @Override
-    public void revoke(long userId, long keyId) {
-        if (!apiKeyRepository.revoke(userId, keyId)) {
+    public void deleteKey(long userId, long keyId) {
+        if (!apiKeyRepository.deleteKey(userId, keyId)) {
             throw new BizException(BizErrorCodeEnum.FORBIDDEN);
         }
     }

@@ -61,11 +61,10 @@ When upgrading a Compose project that used the `gateway-server` service name, ru
 
 ### Try an MCP tool
 
-Both options use `http://127.0.0.1:8080` as the default gateway API address.
-
 1. Open the console and sign in with the admin credentials you configured.
 2. Create a gateway and leave it enabled. In the import dialog, enter a source identifier such as `petstore` and upload the Petstore example [`petstore-openapi.yaml`](examples/petstore-openapi.yaml). The example includes read and write operations. Issue an API key scoped to that gateway.
-3. Connect an MCP Streamable HTTP client to `http://127.0.0.1:8080/mcp/<gateway-id>` using the key as a Bearer token. `tools/list` returns `get_api_info` and `execute_api`. Call `get_api_info` with `{"source":"petstore","keyword":"findPetsByStatus"}` and copy the returned string `endpoint_id`. Call `execute_api` with `{"endpoint_id":"<id>","arguments":{"status":"sold"}}`. The result depends on the public Petstore service.
+3. Hover over the three-dot menu at the right end of the gateway toolbar and select **MCP configuration** (`MCP 配置`). Copy the template into your MCP client and replace `YOUR_API_KEY` with the key you just issued.
+4. `tools/list` returns `get_api_info` and `execute_api`. Call `get_api_info` with `{"source":"petstore","keyword":"findPetsByStatus"}` and copy the returned string `endpoint_id`. Call `execute_api` with `{"endpoint_id":"<id>","arguments":{"status":"sold"}}`. The result depends on the public Petstore service.
 
 For console development and deployment, see the [frontend guide](gateway-web/README.md).
 

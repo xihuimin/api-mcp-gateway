@@ -221,6 +221,6 @@ export const api = {
   keyScope: (id: string, signal?: AbortSignal) => request<string[]>(scopePath(id), { signal }),
   setKeyScope: (id: string, gateways: string[]) =>
     request<void>(scopePath(id), json('PUT', { gateways })),
-  revokeKey: (id: string) => request<void>(`/keys/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  deleteKey: (id: string) => request<void>(`/keys/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 }
 

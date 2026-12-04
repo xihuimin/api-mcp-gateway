@@ -101,14 +101,13 @@ code { font-family: var(--mono); }
 .gateway-section { overflow: hidden; margin-bottom: 25px; }
 .gateway-toolbar {
   display: grid;
-  grid-template-columns: auto minmax(150px, 245px) minmax(0, auto) 1fr;
+  grid-template-columns: auto minmax(150px, 245px) minmax(0, 1fr);
   align-items: center;
   padding: 13px 19px;
   border-bottom: 1px solid var(--line);
   gap: 12px;
 }
 .gateway-toolbar label { font-weight: 650; font-size: .875rem; }
-.gateway-toolbar .settings-button { justify-self: end; }
 .option-meta { margin-left: 10px; color: var(--subtle); font-family: var(--mono); font-size: .8rem; }
 .endpoint {
   display: block;
@@ -263,8 +262,6 @@ code { font-family: var(--mono); }
   .page-heading { gap: 12px; margin-bottom: 17px; }
   .heading-actions .el-button { height: 36px; padding-inline: 11px; }
   .gateway-toolbar { grid-template-columns: auto minmax(0, 1fr); gap: 8px; padding: 12px; }
-  .gateway-toolbar .endpoint { grid-column: 1 / 2; }
-  .gateway-toolbar .settings-button { grid-column: 2 / 3; }
   .release-map { grid-template-columns: minmax(0, 1fr); padding: 12px; }
   .map-node { padding: 6px 10px; gap: 10px; }
   .map-node.map-gateway { min-height: 53px; }

@@ -61,11 +61,10 @@ npm ci && npm run dev
 
 ### 验证 MCP 调用
 
-两种方式的网关 API 默认都使用 `http://127.0.0.1:8080`。
-
 1. 打开管理台，使用已配置的管理员凭据登录。
 2. 创建并启用网关。在导入窗口填写来源标识，例如 `petstore`，再上传 Petstore 示例 [`petstore-openapi.yaml`](examples/petstore-openapi.yaml)。该示例包含读写操作。创建只授权给该网关的 API Key。
-3. 用支持 Streamable HTTP 的 MCP 客户端连接 `http://127.0.0.1:8080/mcp/<gateway-id>`，以 Bearer 方式传入 Key。`tools/list` 返回 `get_api_info` 和 `execute_api`。以 `{"source":"petstore","keyword":"findPetsByStatus"}` 调用 `get_api_info`，复制结果中的字符串 `endpoint_id`，再以 `{"endpoint_id":"<id>","arguments":{"status":"sold"}}` 调用 `execute_api`。结果取决于公开 Petstore 服务。
+3. 将鼠标悬停在网关工具栏最右侧的三点按钮上，选择「MCP 配置」，复制模板到 MCP 客户端，并将 `YOUR_API_KEY` 替换为刚创建的 Key。
+4. `tools/list` 返回 `get_api_info` 和 `execute_api`。以 `{"source":"petstore","keyword":"findPetsByStatus"}` 调用 `get_api_info`，复制结果中的字符串 `endpoint_id`，再以 `{"endpoint_id":"<id>","arguments":{"status":"sold"}}` 调用 `execute_api`。结果取决于公开 Petstore 服务。
 
 管理台的开发和部署见 [前端指南](gateway-web/README.zh-CN.md)。
 

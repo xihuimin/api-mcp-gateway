@@ -70,13 +70,13 @@ public interface ApiKeyRepository {
     boolean replaceScope(long userId, long keyId, List<String> gateways);
 
     /**
-     * 撤销用户持有的凭据。
+     * 永久删除用户持有的凭据及其全部网关授权。
      *
      * @param userId 当前用户的记录主键
      * @param keyId 凭据记录主键
-     * @return 当前用户是否持有该凭据，重复撤销成功
+     * @return 是否删除了当前用户持有的凭据
      */
-    boolean revoke(long userId, long keyId);
+    boolean deleteKey(long userId, long keyId);
 
     /**
      * 列出用户的凭据展示信息。

@@ -36,7 +36,7 @@
         SELECT id FROM mcp_user_api_key WHERE id = #{keyId} AND user_id = #{userId} FOR UPDATE
     </select>
 
-    <update id="revoke">UPDATE mcp_user_api_key SET status = 0 WHERE user_id = #{userId} AND id = #{keyId}</update>
+    <delete id="deleteKey">DELETE FROM mcp_user_api_key WHERE user_id = #{userId} AND id = #{keyId}</delete>
 
     <update id="setRateLimit">
         UPDATE mcp_user_api_key SET rate_limit_per_hour = #{rateLimitPerHour,jdbcType=BIGINT}

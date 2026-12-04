@@ -2,13 +2,14 @@
 import { computed, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import {
-  ElAlert, ElButton, ElDialog, ElIcon, ElInput, ElMessage, ElOption, ElPagination,
+  ElAlert, ElButton, ElDialog, ElDropdown, ElDropdownItem, ElDropdownMenu, ElIcon, ElInput, ElMessage, ElOption, ElPagination,
   ElSelect, ElSwitch, ElTable, ElTableColumn,
 } from 'element-plus'
-import { ChatDotRound, Connection, Document, Grid, Plus, Refresh, Search, Setting, Upload } from '@element-plus/icons-vue'
+import { ChatDotRound, Connection, CopyDocument, Document, Grid, MoreFilled, Plus, Refresh, Search, Setting, Upload } from '@element-plus/icons-vue'
 import { api, errorText } from './api'
 import type { Gateway, Source, Tool } from './api'
 import ImportDialog from './ImportDialog.vue'
+import McpConfigDialog from './McpConfigDialog.vue'
 import ChatDialog from './ChatDialog.vue'
 import { useCompactLayout } from './useCompactLayout'
 
@@ -16,10 +17,15 @@ const props = defineProps<{ gateways: Gateway[]; refreshGateways: () => Promise<
 const route = useRoute()
 const router = useRouter()
 const compact = useCompactLayout()
+const touchMenu = useCompactLayout('(hover: none)')
 const compactTools = useCompactLayout('(max-width: 960px)')
 const gateway = computed(() => props.gateways.find((item) => item.gatewayId === route.params.gatewayId) ?? props.gateways[0])
 const gatewayId = computed(() => gateway.value?.gatewayId)
-const mcpPath = (import.meta.env.VITE_GATEWAY_MCP_PATH || '/mcp').replace(/\/$/, '')
+const mcpPrefix = (import.meta.env.VITE_GATEWAY_MCP_PATH?.trim() || '/mcp').replace(/\/+$/, '')
+const connectionUrl = computed(() => new URL(
+  `${mcpPrefix}/${encodeURIComponent(gatewayId.value ?? '')}`, window.location.origin,
+).href)
+const configOpen = ref(false)
 const sources = ref<Source[]>([])
 const tools = ref<Tool[]>([])
 const loading = ref(false)
@@ -91,6 +97,7 @@ async function reload() {
 }
 
 watch(gatewayId, (id, _previous, onCleanup) => {
+  configOpen.value = false
   deleteOpen.value = false
   sources.value = []
   tools.value = []
@@ -267,12 +274,18 @@ async function saveGateway() {
             <span>{{ item.gatewayName }}</span> <span class="option-meta">{{ item.gatewayId }}</span>
           </ElOption>
         </ElSelect>
-        <code class="endpoint">{{ mcpPath }}/{{ gateway.gatewayId }}</code>
-        <div class="settings-button gateway-toolbar-actions">
-          <ElButton text type="primary" :icon="ChatDotRound" :disabled="!gateway.status" @click="debugOpen = true">
-            AI 工具调试
-          </ElButton>
-          <ElButton text :icon="Setting" @click="openEditor(gateway)">网关设置</ElButton>
+        <div class="gateway-connection">
+          <code class="endpoint">{{ connectionUrl }}</code>
+          <ElDropdown :trigger="touchMenu ? 'click' : 'hover'" placement="bottom-end">
+            <ElButton circle text :icon="MoreFilled" aria-label="网关操作" />
+            <template #dropdown>
+              <ElDropdownMenu>
+                <ElDropdownItem :icon="CopyDocument" @click="configOpen = true">MCP 配置</ElDropdownItem>
+                <ElDropdownItem :icon="Setting" @click="openEditor(gateway)">网关设置</ElDropdownItem>
+                <ElDropdownItem :icon="ChatDotRound" :disabled="!gateway.status" @click="debugOpen = true">AI 工具调试</ElDropdownItem>
+              </ElDropdownMenu>
+            </template>
+          </ElDropdown>
         </div>
       </div>
       <div class="release-map" aria-label="所选网关的发布关系" :aria-busy="loading">
@@ -402,13 +415,15 @@ async function saveGateway() {
       <ElButton class="confirm-tool-delete" type="danger" :loading="deleting" @click="deleteTool">确认删除</ElButton>
     </template>
   </ElDialog>
+  <McpConfigDialog v-if="gateway" v-model="configOpen" :gateway-id="gateway.gatewayId" :url="connectionUrl" />
+
   <ElDialog v-model="editorOpen" :title="editing ? '网关设置' : '新建网关'" width="min(520px, calc(100vw - 28px))" :show-close="!saving" :close-on-click-modal="false" :close-on-press-escape="!saving">
     <form id="gateway-form" class="form-stack" @submit.prevent="saveGateway">
       <ElAlert v-if="editorError" type="error" :title="editorError" :closable="false" show-icon />
       <div class="form-field"><label for="gateway-name">网关名称</label><ElInput id="gateway-name" v-model="editor.gatewayName" :disabled="saving" required :maxlength="128" /></div>
       <div v-if="editing" class="form-field">
         <label for="gateway-id">网关标识</label>
-        <ElInput id="gateway-id" :model-value="editor.gatewayId" readonly />
+        <ElInput id="gateway-id" class="readonly-gateway-id" :model-value="editor.gatewayId" readonly />
       </div>
       <div class="form-field"><label for="gateway-version">服务版本</label><ElInput id="gateway-version" v-model="editor.serverVersion" :disabled="saving" required :maxlength="16" /></div>
       <div class="form-field"><label for="gateway-desc">说明 <small>选填</small></label><ElInput id="gateway-desc" v-model="editor.gatewayDesc" :disabled="saving" type="textarea" :maxlength="512" /></div>
@@ -422,8 +437,13 @@ async function saveGateway() {
 </template>
 
 <style scoped>
-.gateway-toolbar-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 2px; }
-.gateway-toolbar-actions .el-button { margin-left: 0; }
+.gateway-connection { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+.gateway-connection .el-dropdown { flex: none; }
+.readonly-gateway-id { --el-input-bg-color: #f1f3f6; --el-input-text-color: #5c6574; }
+@media (max-width: 540px) {
+  .gateway-connection { grid-column: 1 / -1; }
+}
+
 .tool-list-description {
   display: -webkit-box;
   -webkit-box-orient: vertical;

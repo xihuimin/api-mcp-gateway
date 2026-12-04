@@ -105,12 +105,12 @@ public class ApiKeyRepositoryImpl implements ApiKeyRepository {
     }
 
     @Override
-    public boolean revoke(long userId, long keyId) {
+    public boolean deleteKey(long userId, long keyId) {
         if (userApiKeyMapper.ownedKeyId(userId, keyId) == null) {
             return false;
         }
-        userApiKeyMapper.revoke(userId, keyId);
-        return true;
+        userApiKeyGatewayMapper.clearScope(keyId);
+        return userApiKeyMapper.deleteKey(userId, keyId) == 1;
     }
 
     @Override

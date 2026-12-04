@@ -77,10 +77,10 @@ const editorLoadFailed = ref(false)
 const saving = ref(false)
 const newKey = ref('')
 const keyOpen = ref(false)
-const revokeTarget = ref<KeySummary>()
-const revokeOpen = ref(false)
-const revoking = ref(false)
-const revokeError = ref('')
+const deleteTarget = ref<KeySummary>()
+const deleteOpen = ref(false)
+const deleting = ref(false)
+const deleteError = ref('')
 const quotaOpen = ref(false)
 const quotaTarget = ref<KeySummary>()
 const matchingGateways = computed(() => {
@@ -185,25 +185,25 @@ async function copyKey() {
   }
 }
 
-function openRevoke(key: KeySummary) {
-  revokeTarget.value = key
-  revokeError.value = ''
-  revokeOpen.value = true
+function openDelete(key: KeySummary) {
+  deleteTarget.value = key
+  deleteError.value = ''
+  deleteOpen.value = true
 }
 
-async function revoke() {
-  if (!revokeTarget.value || revoking.value) return
-  revoking.value = true
-  revokeError.value = ''
+async function deleteKey() {
+  if (!deleteTarget.value || deleting.value) return
+  deleting.value = true
+  deleteError.value = ''
   try {
-    await api.revokeKey(revokeTarget.value.id)
-    revokeOpen.value = false
-    ElMessage.success('API Key 已撤销')
+    await api.deleteKey(deleteTarget.value.id)
+    deleteOpen.value = false
+    ElMessage.success('API Key 已删除')
     void load()
   } catch (cause) {
-    revokeError.value = errorText(cause)
+    deleteError.value = errorText(cause)
   } finally {
-    revoking.value = false
+    deleting.value = false
   }
 }
 </script>
@@ -254,12 +254,11 @@ async function revoke() {
       </ElTableColumn>
       <ElTableColumn label="操作" :width="compact ? 82 : 202">
         <template #default="{ row }">
-          <div v-if="row.status" class="row-actions key-actions" :class="{ 'key-actions-stacked': compact }">
-            <ElButton link type="primary" @click="openEditor(row as KeySummary)">编辑授权</ElButton>
-            <ElButton link type="primary" :aria-label="`为 ${row.name} 设置配额`" @click="openQuotaEditor(row as KeySummary)">设置配额</ElButton>
-            <ElButton link type="danger" @click="openRevoke(row as KeySummary)">撤销</ElButton>
+          <div class="row-actions key-actions" :class="{ 'key-actions-stacked': compact }">
+            <ElButton v-if="row.status" link type="primary" @click="openEditor(row as KeySummary)">编辑授权</ElButton>
+            <ElButton v-if="row.status" link type="primary" :aria-label="`为 ${row.name} 设置配额`" @click="openQuotaEditor(row as KeySummary)">设置配额</ElButton>
+            <ElButton link type="danger" @click="openDelete(row as KeySummary)">删除</ElButton>
           </div>
-          <span v-else class="cell-meta">—</span>
         </template>
       </ElTableColumn>
     </ElTable>
@@ -323,14 +322,14 @@ async function revoke() {
     </template>
   </ElDialog>
 
-  <ElDialog v-model="revokeOpen" title="撤销 API Key" width="min(460px, calc(100vw - 28px))" :show-close="!revoking" :close-on-click-modal="false" :close-on-press-escape="!revoking">
+  <ElDialog v-model="deleteOpen" title="删除 API Key" width="min(460px, calc(100vw - 28px))" :show-close="!deleting" :close-on-click-modal="false" :close-on-press-escape="!deleting">
     <div class="form-stack">
-      <p>撤销 <strong>{{ revokeTarget?.name }}</strong> 后，使用此 Key 的客户端将无法发起新的请求。</p>
-      <ElAlert v-if="revokeError" type="error" :title="revokeError" :closable="false" show-icon />
+      <p>将永久删除 <strong>{{ deleteTarget?.name }}</strong> 及其全部网关授权。使用此 Key 的客户端将无法继续访问网关。</p>
+      <ElAlert v-if="deleteError" type="error" :title="deleteError" :closable="false" show-icon />
     </div>
     <template #footer>
-      <ElButton :disabled="revoking" @click="revokeOpen = false">取消</ElButton>
-      <ElButton type="danger" :loading="revoking" @click="revoke">确认撤销</ElButton>
+      <ElButton :disabled="deleting" @click="deleteOpen = false">取消</ElButton>
+      <ElButton type="danger" :loading="deleting" @click="deleteKey">确认删除</ElButton>
     </template>
   </ElDialog>
 </template>
