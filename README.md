@@ -6,9 +6,9 @@ An OpenAPI-to-MCP gateway built with Java 17 and Spring Boot, with a Vue managem
 
 ## Petstore demo
 
-[![Play the Petstore demo in the built-in AI tool debugger, showing the model’s answer and MCP tool calls](docs/media/petstore-demo.png)](docs/media/petstore-demo.mp4)
+![Petstore demo showing the import, the AI debugger and its MCP tool calls](docs/media/petstore-demo.gif)
 
-After importing the Petstore OpenAPI file, open the console’s AI tool debugger and ask `deepseek-flash` to list sold pets. The call details show how the model finds `findPetsByStatus` with `get_api_info` and passes the returned endpoint ID to `execute_api`. [Watch the 40-second demo](docs/media/petstore-demo.mp4).
+After importing the Petstore OpenAPI file, open the console’s AI tool debugger and ask `deepseek-flash` to list sold pets. The call details show how the model finds `findPetsByStatus` with `get_api_info` and passes the returned endpoint ID to `execute_api`. [Download the 40-second MP4](docs/media/petstore-demo.mp4?raw=true).
 
 ## Features
 
