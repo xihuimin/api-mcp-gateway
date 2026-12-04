@@ -1,5 +1,7 @@
 # API MCP Gateway
 
+[![CI 状态](https://github.com/xihuimin/api-mcp-gateway/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/xihuimin/api-mcp-gateway/actions/workflows/ci.yml)
+
 [English](README.md) · **简体中文**
 
 基于 Java 17 和 Spring Boot 的 OpenAPI 转 MCP 网关，附带 Vue 管理台。

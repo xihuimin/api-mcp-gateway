@@ -1,5 +1,7 @@
 # API MCP Gateway
 
+[![CI status](https://github.com/xihuimin/api-mcp-gateway/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/xihuimin/api-mcp-gateway/actions/workflows/ci.yml)
+
 **English** · [简体中文](README.zh-CN.md)
 
 An OpenAPI-to-MCP gateway built with Java 17 and Spring Boot, with a Vue management console.
